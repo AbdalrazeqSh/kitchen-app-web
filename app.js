@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.229';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.231';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -536,14 +536,16 @@ function fTime(k, label, hint) { var f = fText(k, label, '', 'text', hint); f.is
 /* قائمة منسدلة مضغوطة لقائمة خيارات طويلة (وحدة، تعبئة، تخزين، فئة، مكان، يوم، وقت): الخيارات كلها موجودة بسطر واحد بدل رقائق تلتف على 3 صفوف (المالك 2026-11-23: «نفس العناصر مترتبة أحسن») */
 function fDD(k, label, opts, hint) { var z = opts.filter(function (o) { return o[0] === ''; })[0], f = fSelect(k, label, opts, fv(k) == null ? '' : fv(k), (fv(k) == null || fv(k) === '') && z ? z[1] : undefined); if (hint) { f.hint = hint; f.hasHint = true; } return f; }
 function fSelect(k, label, opts, sel, closedLabel) {
-  var ok = k + '_o', open = fv(ok) === '1', cur = opts.filter(function (o) { return o[0] === sel; })[0] || opts[0], f = fChips(k, label, opts);
+  var ok = k + '_o', open = fv(ok) === '1', cur = opts.filter(function (o) { return o[0] === sel; })[0] || opts[0], f = fChips(k, label, opts, undefined, true);
   var tog = function () { A.form[ok] = open ? '' : '1'; render(); };
   f.isChips = false; f.isDD = true; f.fd = 'row'; f.ai = 'center'; f.gp = '12px'; f.lf = 'none'; f.ddOpen = open; f.ddToggle = tog;
   f.ddLabel = closedLabel || (sel === '' || sel == null ? 'اختر…' : cur[1]);
   f.ddOpts = opts.map(function (o) { var on = sel !== '' && sel != null ? o[0] === cur[0] : o[0] === ''; return { label: o[1], bg: on ? '#EAF3EE' : '#fff', fg: on ? '#14563A' : '#1B2421', fw: on ? '500' : '400', go: function () { A.form[k] = o[0]; A.form[ok] = ''; render(); } }; });
   return f; /* قائمة منسدلة حقيقية تطفو فوق الصفحة ولا تدفع ما تحتها (المالك 2026-11-18) */
 }
-function fChips(k, label, opts, hint) {
+function fChips(k, label, opts, hint, raw) {
+  /* أكثر من 4 خيارات = قائمة منسدلة بسطر واحد لا شبكة رقائق تأخذ مساحة (المالك 2026-11-28: «ما بدي تكون بتاخد مساحات») */
+  if (!raw && opts.length > 4) { var z0 = fv(k) == null || fv(k) === ''; return fSelect(k, label, opts, z0 ? '' : fv(k), z0 ? 'اختر…' : undefined); }
   var cur = fv(k), short = opts.length <= 3 && opts.reduce(function (a, o) { return a + String(o[1]).length; }, 0) <= 20 && label.length <= 16, f;
   f = { label: label, hint: hint || '', hasHint: !!hint, isText: false, isChips: true, value: '', ph: '', mode: 'text', onInput: noop,
     chips: opts.map(function (o) { var sel = cur === o[0]; return X({ label: o[1], on: sel, selTone: o[2], tone: sel ? undefined : o[2], go: function () { fset(k, o[0]); } }); }) };
@@ -554,7 +556,7 @@ function fChips(k, label, opts, hint) {
 }
 /* شريط بنصفين متساويين لاختيار من 2 إلى 3 (نوع الحركة، العملة) */
 function fSeg(k, label, opts) {
-  var f = fChips(k, label, opts); if (!label) f.lbd = 'none'; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = '0'; f.cbg = '#EEF1EC'; f.cpad = '4px'; f.cflex = '1'; f.cjc = 'center';
+  var f = fChips(k, label, opts, undefined, true); if (!label) f.lbd = 'none'; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = '0'; f.cbg = '#EEF1EC'; f.cpad = '4px'; f.cflex = '1'; f.cjc = 'center';
   f.chips = opts.map(function (o) { var sel = fv(k) === o[0]; return X({ label: o[1], on: sel, selTone: o[2] === 'bad' ? 'bad' : undefined, go: function () { fset(k, o[0]); } }); });
   var paint = function (tk) { f.chips.forEach(function (c, i) { var on = fv(k) === opts[i][0], bad = on && (opts[i][2] === 'bad' || (tk === 'out' && opts[i][2] !== 'ok')), col = bad ? '#B3261E' : '#14563A'; c.bg = on ? col : 'transparent'; c.fg = on ? '#FFFFFF' : '#5B6660'; c.bd = on ? col : 'transparent'; }); };
   paint(''); f.retone = paint;
@@ -582,9 +584,9 @@ function fStateGrid(items, states) {
 }
 function fQuick(k, label, arr) {
   var cur = num(k);
-  return { label: label, hint: '', hasHint: false, isText: false, isChips: true, value: '', ph: '', mode: 'text', onInput: noop,
-    chips: arr.map(function (n) { var v = Array.isArray(n) ? n[0] : n; return X({ label: Array.isArray(n) ? n[1] : n + ' ₪', on: cur === v, go: function () { fset(k, String(v)); } }); }),
-    retone: function (tk) { var me = this; me.chips = arr.map(function (n) { var v = Array.isArray(n) ? n[0] : n; return X({ label: Array.isArray(n) ? n[1] : n + ' ₪', on: cur === v, selTone: tk === 'out' ? 'bad' : 'ok', go: function () { fset(k, String(v)); } }); }); } };
+  return { label: '', lbd: 'none', hint: '', hasHint: false, isText: false, isChips: true, value: '', ph: '', mode: 'text', onInput: noop,
+    chips: arr.map(function (n) { var v = Array.isArray(n) ? n[0] : n; return X({ label: Array.isArray(n) ? n[1] : n + '\u00A0₪', on: cur === v, go: function () { fset(k, String(v)); } }); }),
+    retone: function (tk) { var me = this; me.chips = arr.map(function (n) { var v = Array.isArray(n) ? n[0] : n; return X({ label: Array.isArray(n) ? n[1] : n + '\u00A0₪', on: cur === v, selTone: tk === 'out' ? 'bad' : 'ok', go: function () { fset(k, String(v)); } }); }); } };
 }
 function pickOr(list, o) {
   var raw = A.q.trim(), q = norm(raw);
@@ -7247,7 +7249,7 @@ function shell() {
     shCd1: f.cols && f.cols[1] ? 'block' : 'none', shCd2: f.cols && f.cols[2] ? 'block' : 'none', shCd3: f.cols && f.cols[3] ? 'block' : 'none', shHasCols: !!f.cols, shCol0: f.cols ? f.cols[0] : '', shCol1: f.cols ? f.cols[1] : '', shCol2: f.cols ? f.cols[2] : '', shCol3: f.cols ? f.cols[3] : '', shOrdA: f.actsOrd || '0', shHasActs: !!(f.acts && f.acts.length), shActs: f.acts || [], shActsCols: (function () { var n = (f.acts || []).length; return n === 6 ? 'repeat(3,1fr)' : n >= 7 ? 'repeat(4,1fr)' : 'repeat(auto-fit,minmax(58px,1fr))'; })(),
     shRows: f.rows || [], shHasRows: !!(f.rows && f.rows.length), shHasEmpty: !!f.empty && !(f.rows && f.rows.length), shEmpty: f.empty || '',
     shHasDup: !!f.dup, shDup: f.dup || '', shHasAdd: !!f.add, shAddLabel: f.add ? f.add.label : '', shAddGo: f.add ? f.add.go : noop, shHasAdd2: !!f.add2, shAdd2Label: f.add2 ? f.add2.label : '', shAdd2Go: f.add2 ? f.add2.go : noop,
-    shFields: (f.fields || []).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } return Object.assign({ ord: '0', sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); }),
+    shFields: (f.fields || []).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } var y = Object.assign({ chr: '12px', ord: '0', sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); if (y.isChips && !y.ccols) { y.ccols = UI.chipCols(y.chips.map(function (c) { return c.label; }), y.fd === 'row' ? 62 : 0); } return y; }),
     shHasBusy: !!f.busy, shBusyText: f.busy ? f.busy.text : '', shBusyW: f.busy && f.busy.pct >= 0 ? Math.max(4, Math.round(f.busy.pct * 100)) + '%' : '40%', shBusyAnim: f.busy && f.busy.pct >= 0 ? 'none' : 'kind 1.3s ease-in-out infinite', shBusyHint: f.busy ? f.busy.hint || '' : '',
     shHasNote: !!nt, shNote: nt ? nt.text : '', shNoteBg: ntn[0], shNoteFg: ntn[1],
     shHasFooter: !!sft, shFtLabel: sft ? sft.label : '', shFtDisabled: sft ? !sft.ok : false, shFtBg: sft && sft.ok ? (tn ? tn.line : (DESTR.test(sft.label) ? '#B3261E' : '#14563A')) : '#D9DDD8', shFtFg: sft && sft.ok ? '#FFFFFF' : '#4A544F',

@@ -51,15 +51,18 @@ function B(t, o) {
   if (t === 'acts') o = Object.assign({}, o, { items: (o.items || []).map(function (it) { var tn0 = it.toneSet || it.on ? null : T[ACT_TONE[it.icon]]; return tn0 ? Object.assign({}, it, { abg: tn0[0], afg: tn0[1] }) : it; }) });
   if (t === 'rows') o = capRows(o);
   var tn = T[o.tone] || T.info, pick = t === 'pick', unfilled = o.filled === false;
+  /* خيارات الصفحة (فترات التقرير...) أكثر من 4 = قائمة منسدلة بسطر واحد لا شبكة تأخذ مساحة (المالك 2026-11-28) */
+  var chipDD = t === 'chips' && (o.items || []).length > 4, ddKey = chipDD ? o.items.map(function (c) { return c.label; }).join('|') : '';
+  if (chipDD) o = Object.assign({}, o, { items: o.items.map(function (c) { return Object.assign({}, c, { dbg: c.on ? '#EAF3EE' : '#fff', dfg: c.on ? '#14563A' : '#1B2421', dfw: c.on ? '500' : '400', pick: function () { ddOpenKey = ''; c.go(); } }); }) });
   return {
-    isKpi: t === 'kpi', isSeg: t === 'seg', isChips: t === 'chips', isRows: t === 'rows', isGrid: t === 'grid', isNote: t === 'note',
+    isKpi: t === 'kpi', isSeg: t === 'seg', isChips: t === 'chips' && !chipDD, isChipsDD: t === 'chips' && chipDD, ddOpen: chipDD && ddOpenKey === ddKey, ddLabel: chipDD ? ((o.items || []).filter(function (c) { return c.on; })[0] || { label: 'اختر…' }).label : '', ddToggle: function () { ddOpenKey = ddOpenKey === ddKey ? '' : ddKey; render(); }, isRows: t === 'rows', isGrid: t === 'grid', isNote: t === 'note',
     isPaper: t === 'paper', pap: o.pap || { org: '', title: '', date: '', sub: '', lead: '', hasLead: false, hasTiles: false, tiles: [], secs: [], notes: [], foot: '' },
     isMonth: t === 'month', isWeek: t === 'week', wk: o.wk || { title: '', prev: noop, next: noop, days: [], rows: [], legend: [] }, mon: o.mon || { title: '', prev: noop, next: noop, head: [], cells: [] },
     isBig: t === 'big', isBtns: t === 'btns', isActs: t === 'acts' && (o.items || []).length !== 1, isAct1: t === 'acts' && (o.items || []).length === 1, isPre: t === 'pre', isPick: pick, isStepper: t === 'stepper', isInput: t === 'input',
-    items: o.items || [],
+    items: t === 'acts' ? actSpans(o.items || []) : (o.items || []),
     hasSort: !!o.sort, sortLabel: o.sort ? o.sort.label : '', sortRot: o.sort && o.sort.asc ? 'rotate(180deg)' : 'none', sortGo: o.sort ? o.sort.go : noop,
     hasHeadBtn: !!o.headBtn, headLabel: o.headBtn ? o.headBtn.label : '', headGo: o.headBtn ? o.headBtn.go : noop,
-    agt: (function () { var n = (o.items || []).length; return n === 6 ? 'repeat(3,1fr)' : n >= 7 ? 'repeat(4,1fr)' : 'repeat(auto-fit,minmax(58px,1fr))'; })(), cwrap: 'wrap', covx: 'visible', cfl: o.scroll ? '1 1 calc(33.333% - 6px)' : '0 1 auto', cws: o.scroll ? 'nowrap' : 'normal',
+    agt: (function () { var n = (o.items || []).length; return n === 6 ? 'repeat(3,1fr)' : n >= 7 ? 'repeat(4,1fr)' : 'repeat(auto-fit,minmax(58px,1fr))'; })(), ccols: chipCols((o.items || []).map(function (c) { return c.label; })),
     title: o.title || '', hasTitle: !!o.title, actLabel: o.act || '', hasAct: !!o.act, actGo: o.actGo || noop,
     emptyText: o.empty || '', hasEmpty: !!o.empty && !(o.items && o.items.length),
     text: o.text || '', label: o.label || '', value: o.value == null ? '' : String(o.value), value2: o.value2 == null ? '' : String(o.value2), hasV2: o.value2 != null && o.value2 !== '', hasSide: !!o.side, sideLabel: o.side ? o.side.label : '', sideValue: o.side ? o.side.value : '', sideGo: o.side ? o.side.go : function () {},
@@ -131,7 +134,7 @@ function walk(node, scope) {
 }
 
 /* ---- العرض مع حفظ التركيز والتمرير ---- */
-var subAnim = -1, restoring = false, root = null, getProps = null, lastPK = null, lastSK = null, typing = false, typTimer = 0, calcKey = null;
+var ddOpenKey = '', subAnim = -1, restoring = false, root = null, getProps = null, lastPK = null, lastSK = null, typing = false, typTimer = 0, calcKey = null;
 /* تحديث الشاشة في مكانها أثناء الكتابة: نُبقي عناصر الصفحة الحية (فلا يضيع التركيز ولا تنقطع كتابة لوحة المفاتيح) ونُحدّث الفروق فقط */
 function morphKids(a, b) {
   var ac = a.childNodes, bc = b.childNodes, i;
@@ -159,6 +162,10 @@ function uiAnim(pkChanged, tdir) {
   subAnim = -1;
 }
 /* القائمة المنسدلة تُقاس بعد كل رسم: تنزل إن اتسع الأسفل داخل المنطقة المرئية (لا تُقصّ بالشريط السفلي ولا بحافة الشاشة) وإلا تنقلب للأعلى، وارتفاعها يُقصّ على المتاح (المالك 2026-11-28: «ما يفتح ومش معمول حساب اللمس») */
+/* بلاطات الإجراءات: الصف الأخير الناقص لا يترك فراغًا؛ آخر بلاطة تمتد لتملأه (7 بأربعة أعمدة: الأخيرة بعرض اثنتين) (المالك 2026-11-28) */
+function actSpans(items) { var n = items.length, c = n === 6 ? 3 : n >= 7 ? 4 : 0, r = c ? n % c : 0; return items.map(function (it, i) { return i === n - 1 && r ? Object.assign({}, it, { gsp: 'span ' + (c - r + 1) }) : (it.gsp ? it : Object.assign({}, it, { gsp: 'auto' })); }); }
+/* أعمدة الخيارات (رقائق) في كل التطبيق: شبكة بأعمدة متساوية لا رقائق متفاوتة العرض تلتف بلا نظام (المالك 2026-11-28: «تصميمها في كل الصفحات زي الزفت»): حتى 5 قصيرة في صف واحد، 4 فأقل في صف، 6 ثلاثة أعمدة، وأكثر أربعة */
+function chipCols(labels, minw) { var n = labels.length, mx = labels.reduce(function (m, l) { return Math.max(m, String(l).length); }, 0), c = n <= 4 ? Math.max(n, 1) : n === 5 && mx <= 6 ? 5 : n <= 6 ? 3 : 4; return 'repeat(' + c + ',minmax(' + (minw || 0) + 'px,1fr))'; }
 function ddFit() {
   var l = root.querySelector('[data-ddl]'); if (!l) return;
   var sc = l.closest('[style*="overflow-y:auto"]'), btn = l.parentNode.firstElementChild; if (!sc || !btn) return;
@@ -299,5 +306,5 @@ function mount(el, props) {
   });
 }
 try { var st = document.createElement('style'); st.textContent = '.fw{position:relative}.fw .ci{display:none}.fw:focus-within .ci{display:flex}.ff.co .ci{color:#14563A}.fw:has(.ci) input,.fw:has(button[aria-label]) input{padding-left:46px!important}.ff .cs{display:none;gap:0!important;justify-content:space-around;background:#F3F4F1;border-radius:12px}.ff.co .cs{display:flex}.ff .cs button{flex:1;min-width:0!important;min-height:42px!important;padding:0!important;border:0!important;background:transparent!important;border-radius:0!important;font-size:20px!important;font-weight:400!important;color:#3E4843!important}.ff .cs button:last-child{color:#14563A!important;font-weight:600!important}'; document.head.appendChild(st); } catch (e) {}
-var UI = window.UI = { T: T, X: X, B: B, mount: mount, render: render, noop: noop, onError: null, hue: { fg: '#14563A', bg: '#FFFFFF', ln: '#14563A' } };
+var UI = window.UI = { chipCols: chipCols, T: T, X: X, B: B, mount: mount, render: render, noop: noop, onError: null, hue: { fg: '#14563A', bg: '#FFFFFF', ln: '#14563A' } };
 })();
