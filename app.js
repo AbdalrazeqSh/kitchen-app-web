@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.227';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.228';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5452,7 +5452,7 @@ function wstSheet(sh) {
    النص قالب يعدّله المالك متى شاء (الإعدادات)، ويُرسَل من التطبيق مباشرة عبر إضافة أندرويد (تحتاج APK 0.9.96 فأحدث)،
    وفي غير ذلك تُفتح الرسالة جاهزة في تطبيق الرسائل. علامة «أُرسلت» تُحفظ لليوم فلا تتكرر رسالة المخيم نفسه. */
 /* حالة الإرسال المشتركة (المخيمات والعمال): run = إرسال جارٍ فلا يبدأ ثانٍ فوقه، all/ids = المستلمون في نافذة التأكيد (المالك 2026-11-24: «أي ضغطة بتنتشر الرسائل حتى لو أخطأت») */
-var SMSX = { run: false, kind: '', all: [], ids: [] };
+var SMSX = { run: false, kind: '', ids: [] };
 var SMS_TPL = 'صباح الخير {المندوب}، طعام اليوم لمخيم {المخيم}: {الأصناف}. الاستلام {الوقت} {المكان}. شكرًا.';
 function smsCfg() { var c = (S.settings.campSms = S.settings.campSms || {}); if (c.tpl == null) c.tpl = SMS_TPL; if (c.time == null) c.time = ''; if (c.place == null) c.place = ''; return c; }
 function smsNative() { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('KitchenSms') && vcmp(window.PKG_VER || '0.0.0', '0.9.96') >= 0); } catch (e) { return false; } }
@@ -5479,9 +5479,9 @@ function smsSendOne(c, tpl) {
   if (smsNative()) return Capacitor.Plugins.KitchenSms.send({ to: n, body: tx }).then(function () { smsMark(c.g.id); return true; }).catch(function (e) { say('تعذّر الإرسال لـ ' + c.g.name + (e && e.message === 'denied' ? ': لم يُمنح إذن الرسائل' : '')); return false; });
   window.location.href = 'sms:' + n + '?body=' + encodeURIComponent(tx); smsMark(c.g.id); return Promise.resolve(true);
 }
-var CSMS = { sel: null };
-/* المحدَّدون: الافتراضي كل مخيم له رقم ولم تُرسَل له رسالة اليوم؛ الضغط على صف يبدّل تحديده، فيمكن الإرسال لمخيم واحد أو اثنين (المالك 2026-11-22: «كيف بدي أرسل لواحد فيهم أو اثنين») */
-function smsPicked() { var cs = campsToday().filter(function (c) { return smsNum(c.g.phone); }); return CSMS.sel == null ? cs.filter(function (c) { return !smsSent(c.g.id); }) : cs.filter(function (c) { return CSMS.sel.indexOf(c.g.id) >= 0; }); }
+/* الافتراضي: كل مخيم له رقم ولم تُرسَل له رسالة اليوم؛ التحديد وإلغاؤه من نافذة الرسالة نفسها (smsGo) */
+function smsPicked() { return campsToday().filter(function (c) { return smsNum(c.g.phone) && !smsSent(c.g.id); }); }
+function smsOpenCamps() { smsConfirm('camp', smsPicked().map(function (c) { return c.g.id; }), smsCfg().tpl); }
 function smsSendList(todo, tpl) {
   var ok = 0, bad = 0;
   if (!todo.length) { say('اختر مخيمًا واحدًا على الأقل'); return; }
@@ -5494,19 +5494,6 @@ function smsSendList(todo, tpl) {
   }; step();
 }
 function smsSheet(sh) {
-  if (sh.t === 'campSms') {
-    var cs = campsToday(), nat = smsNative(), picked = smsPicked(), withNum = cs.filter(function (c) { return smsNum(c.g.phone); }), allOn = withNum.length > 0 && picked.length === withNum.length;
-    var setSel = function (a) { CSMS.sel = a; render(); };
-    return { title: 'رسائل المخيمات', sub: cs.length ? pl(cs.length, 'مخيم واحد له طعام اليوم', '2 مخيم لهما طعام اليوم', 'مخيمات لها طعام اليوم') + ' · اضغط مخيمًا لتحديده أو إلغائه' : 'لا مخيمات لها طعام اليوم',
-      acts: [X({ title: allOn ? 'إلغاء التحديد' : 'تحديد الكل', icon: 'i-check', go: function () { setSel(allOn ? [] : withNum.map(function (c) { return c.g.id; })); } }), X({ title: 'نص الرسالة', icon: 'i-pencil', go: function () { var c = smsCfg(); openSh({ t: 'campTpl' }, { tpl: c.tpl, time: c.time, place: c.place }); } })],
-      rows: cs.map(function (c) { var n = smsNum(c.g.phone), sent = smsSent(c.g.id), on = picked.some(function (p) { return p.g.id === c.g.id; });
-        return X({ icon: 'i-users', icTone: sent ? 'ok' : n ? 'info' : 'warn', title: c.g.name, sub: (c.g.rep ? c.g.rep + ' · ' : '') + (n ? c.g.phone : 'بلا رقم') + ' · ' + c.dishes, tag: sent ? 'أُرسلت' : n ? '' : 'بلا رقم', tagTone: sent ? 'ok' : 'warn', sel: !!n && on,
-          go: function () { if (!n) { openSh({ t: 'campOne', id: c.g.id }); return; } var base = CSMS.sel == null ? picked.map(function (p) { return p.g.id; }) : CSMS.sel.slice(); setSel(on ? base.filter(function (x) { return x !== c.g.id; }) : base.concat([c.g.id])); },
-          lp: function () { openSh({ t: 'campOne', id: c.g.id }); } }); }),
-      empty: 'وزّع القدور على المخيمات أو خطّط لها أولًا',
-      note: nat ? { text: 'الضغطة المطوّلة على مخيم تعرض رسالته وحده.', tone: 'info' } : { text: 'الإرسال التلقائي يحتاج النسخة الجديدة من التطبيق (APK). حتى ذلك الحين يفتح كل مخيم تطبيق الرسائل بالنص جاهزًا.', tone: 'info' },
-      ft: { label: picked.length ? (nat ? 'إرسال للمحدد (' + picked.length + ')' : 'الإرسال التلقائي يحتاج APK') : 'اختر مخيمًا', ok: nat && picked.length > 0, go: function () { smsConfirm('camp', picked.map(function (p) { return p.g.id; }), smsCfg().tpl); } } };
-  }
   if (sh.t === 'campOne') {
     var c = campsToday().filter(function (x) { return x.g.id === sh.id; })[0]; if (!c) return { title: 'رسالة المخيم', rows: [], empty: 'لا طعام لهذا المخيم اليوم' };
     var n = smsNum(c.g.phone);
@@ -5545,46 +5532,15 @@ function wsmsSendAll(list, tpl) {
     Capacitor.Plugins.KitchenSms.send({ to: smsNum(w.phone), body: wsmsText(tpl, w) }).then(function () { ok++; }).catch(function () { bad++; }).then(function () { setTimeout(step, 1200); });
   }; step();
 }
-var WSMS = { sel: null };
-/* المستلمون: الافتراضي كل من له رقم، ويُعاد الافتراض عند كل فتح جديد لنافذة الرسالة */
-function wsmsPicked() { var ws = activeW().filter(function (w) { return smsNum(w.phone); }); return WSMS.sel == null ? ws : ws.filter(function (w) { return WSMS.sel.indexOf(w.id) >= 0; }); }
+/* الافتراضي: كل عامل له رقم؛ التحديد وإلغاؤه من نافذة الرسالة نفسها (smsGo) */
+function wsmsOpen() { smsConfirm('worker', activeW().filter(function (w) { return smsNum(w.phone); }).map(function (w) { return w.id; }), ''); }
 function wsmsSheet(sh) {
-  if (sh.t === 'wSms') {
-    var ws = activeW(), tpl = fv('msg'), nat = smsNative(), withNum = ws.filter(function (w) { return smsNum(w.phone); }), noNum = ws.length - withNum.length, picked = wsmsPicked();
-    var who = !withNum.length ? 'لا أحد له رقم' : picked.length === withNum.length ? 'كل العمال' : picked.length ? picked.slice(0, 3).map(function (w) { return w.name; }).join('، ') + (picked.length > 3 ? '…' : '') : 'لم تختر أحدًا';
-    return { title: 'رسالة للعمال', sub: 'تصل بضغطة واحدة للمختارين',
-      acts: [X({ title: 'رسائل جاهزة', icon: 'i-chat', go: function () { openSh({ t: 'smsLib', kind: 'worker' }, {}); } }), X({ title: 'رسائل سابقة', icon: 'i-clock', go: function () { openSh({ t: 'wSmsHist' }, {}); } })],
-      fields: [fArea('msg', 'نص الرسالة', 'مثال: بكرة الدوام الساعة 7 صباحًا', 'يمكنك كتابة {الاسم} ليُستبدل باسم كل عامل')],
-      rows: [X({ icon: 'i-users', icTone: picked.length ? 'ok' : 'warn', title: 'المستلمون', sub: who, tag: pl(picked.length, 'عامل واحد', '2 عامل', 'عمال'), tagTone: picked.length ? 'ok' : 'warn', chev: true, go: function () { openSh({ t: 'wSmsPick' }, {}); } })],
-      note: nat ? (noNum ? { text: pl(noNum, 'عامل واحد بلا رقم', '2 عامل بلا رقم', 'عمال بلا رقم') + ': أضف أرقامهم من «المستلمون».', tone: 'info' } : null)
-        : { text: 'الإرسال التلقائي يحتاج النسخة الجديدة من التطبيق (APK). حتى ذلك الحين تُفتح رسالة واحدة جاهزة بأرقام المختارين في تطبيق الرسائل.', tone: 'warn' },
-      ft: { label: picked.length ? 'إرسال إلى ' + pl(picked.length, 'عامل واحد', '2 عامل', 'عمال') : 'اختر المستلمين', ok: picked.length > 0 && String(tpl || '').trim().length > 1, go: function () { smsConfirm('worker', picked.map(function (w) { return w.id; }), String(tpl).trim()); } } };
-  }
-  if (sh.t === 'wSmsPick') {
-    var pw = activeW(), wn = pw.filter(function (w) { return smsNum(w.phone); }), cur = wsmsPicked(), allOn = wn.length > 0 && cur.length === wn.length;
-    var setSel = function (a) { WSMS.sel = a; render(); };
-    return { title: 'المستلمون', sub: pl(cur.length, 'عامل واحد مختار', '2 عامل مختار', 'عمال مختارون'),
-      acts: [X({ title: allOn ? 'إلغاء التحديد' : 'تحديد الكل', icon: 'i-check', go: function () { setSel(allOn ? [] : wn.map(function (w) { return w.id; })); } })],
-      rows: pw.map(function (w) { var n = smsNum(w.phone), on = cur.some(function (c) { return c.id === w.id; });
-        return X({ icon: 'i-users', icTone: n ? 'info' : 'warn', title: w.name, sub: n ? w.phone : 'بلا رقم · اضغط لإضافته', tag: n ? '' : 'بلا رقم', tagTone: 'warn', sel: !!n && on,
-          go: function () { if (!n) { openSh({ t: 'wPhone', id: w.id }, { phone: '' }); return; } var base = WSMS.sel == null ? wn.map(function (x) { return x.id; }) : WSMS.sel.slice(); setSel(on ? base.filter(function (i) { return i !== w.id; }) : base.concat([w.id])); },
-          lp: function () { openSh({ t: 'wPhone', id: w.id }, { phone: w.phone || '' }); } }); }),
-      empty: 'أضف عمالًا أولًا',
-      note: pw.length - wn.length ? { text: 'الضغطة المطوّلة على اسم تعدّل رقمه.', tone: 'info' } : null,
-      ft: { label: 'تم', ok: true, go: function () { onBack(); } } };
-  }
   if (sh.t === 'wPhone') {
     var w = wk(sh.id); if (!w) return { title: 'رقم العامل', rows: [], empty: 'لا عامل' };
     var ok = !fv('phone').trim() || fv('phone').replace(/[^0-9٠-٩]/g, '').length >= 7;
     return { title: w.name, sub: 'رقم الجوال لاستلام الرسائل',
       fields: [fText('phone', 'رقم الجوال', '05XXXXXXXX', 'tel')],
-      ft: { label: 'حفظ الرقم', ok: ok, go: function () { var v = fv('phone').trim(); w.phone = v; audit('رقم جوال «' + w.name + '»: ' + (v ? 'حُفظ' : 'حُذف')); save(); onBack(); say('حُفظ الرقم'); } } };
-  }
-  if (sh.t === 'wSmsHist') {
-    var r = wsmsRecent();
-    return { title: 'رسائل سابقة', sub: 'اضغط رسالة لإعادتها إلى نص الإرسال',
-      rows: r.map(function (t) { return X({ icon: 'i-send', icTone: 'mute', title: t, chev: true, go: function () { onBack(); fset('msg', t); } }); }),
-      empty: 'لا رسائل سابقة بعد' };
+      ft: { label: 'حفظ الرقم', ok: ok, go: function () { var v = fv('phone').trim(); w.phone = v; if (v && SMSX.kind === 'worker' && SMSX.ids.indexOf(w.id) < 0) SMSX.ids.push(w.id); audit('رقم جوال «' + w.name + '»: ' + (v ? 'حُفظ' : 'حُذف')); save(); onBack(); say('حُفظ الرقم'); } } };
   }
   return null;
 }
@@ -5599,11 +5555,12 @@ function smsLib(kind) { return (S.settings.smsLib || []).filter(function (m) { r
 function smsxWho(kind, ids) {
   return kind === 'camp' ? campsToday().filter(function (c) { return smsNum(c.g.phone) && ids.indexOf(c.g.id) >= 0; }) : activeW().concat(people().filter(function (p) { return !E.by(activeW(), p.id); })).filter(function (w) { return smsNum(w.phone) && ids.indexOf(w.id) >= 0; });
 }
+function smsxAll(kind) { return kind === 'camp' ? campsToday() : activeW().concat(people().filter(function (p) { return !E.by(activeW(), p.id); })); }
 function smsxId(kind, x) { return kind === 'camp' ? x.g.id : x.id; }
 function smsConfirm(kind, ids, tpl) {
   if (SMSX.run) { say('جارٍ إرسال رسائل سابقة، انتظر'); return; }
-  if (!ids.length) { say('اختر مستلمًا واحدًا على الأقل'); return; }
-  SMSX.kind = kind; SMSX.all = ids.slice(); SMSX.ids = ids.slice();
+  if (!smsxAll(kind).length) { say(kind === 'camp' ? 'لا مخيمات لها طعام اليوم' : 'أضف عمالًا أولًا'); return; }
+  SMSX.kind = kind; SMSX.ids = ids.slice();
   openSh({ t: 'smsGo' }, { msg: tpl });
 }
 function smsxDo() {
@@ -5614,23 +5571,33 @@ function smsxDo() {
 }
 function smsxSheet(sh) {
   if (sh.t === 'smsGo') {
-    var kind = SMSX.kind, isC = kind === 'camp', msg = String(fv('msg')), nat = smsNative();
-    var all = smsxWho(kind, SMSX.all), inc = smsxWho(kind, SMSX.ids), incIds = inc.map(function (x) { return smsxId(kind, x); });
+    var kind = SMSX.kind, isC = kind === 'camp', nat = smsNative(), lib = smsLib(kind);
+    if (fv('lib')) { var lk = String(fv('lib')), pk = lk.charAt(0) === 'r' ? { text: wsmsRecent()[+lk.slice(1)] } : lib.filter(function (m) { return 'm' + m.id === lk; })[0]; A.form.lib = ''; if (pk && pk.text) A.form.msg = pk.text; }
+    var msg = String(fv('msg'));
+    var all = smsxAll(kind), inc = smsxWho(kind, SMSX.ids), incIds = inc.map(function (x) { return smsxId(kind, x); });
     var txt = function (x) { return isC ? smsText(x, msg) : wsmsText(msg, x); };
     var sentN = isC ? inc.filter(function (c) { return smsSent(c.g.id); }).length : 0;
     var mx = inc.reduce(function (m, x) { return Math.max(m, txt(x).length); }, 0), parts = mx > 70 ? Math.ceil(mx / 67) : 1;
-    var nt = sentN ? { text: pl(sentN, 'مخيم واحد أُرسلت له', '2 مخيم أُرسلت لهما', 'مخيمات أُرسلت لها') + ' رسالة اليوم. اضغط صفه لاستبعاده.', tone: 'warn' }
-      : parts > 1 ? { text: 'أطول رسالة ' + mx + ' حرفًا، فتُحسب ' + pl(parts, 'رسالة واحدة', '2 رسالة', 'رسائل') + '.', tone: 'info' }
-      : !nat ? { text: 'ستُفتح الرسالة في تطبيق الرسائل وتضغط الإرسال هناك.', tone: 'info' } : null;
     var who = isC ? pl(inc.length, 'مخيم واحد', '2 مخيم', 'مخيمات') : pl(inc.length, 'عامل واحد', '2 عامل', 'عمال');
-    return { title: 'تأكيد الإرسال', sub: inc.length ? who : 'لم تختر أحدًا',
-      acts: [X({ title: 'رسائل جاهزة', icon: 'i-chat', go: function () { openSh({ t: 'smsLib', kind: kind }, {}); } }),
-        X({ title: 'حفظ كرسالة', icon: 'i-plus', go: function () { if (String(fv('msg')).trim().length < 2) { say('اكتب النص أولًا'); return; } openSh({ t: 'smsLibOne', kind: kind, id: '' }, { name: '', text: String(fv('msg')).trim() }); } })],
-      fields: [fArea('msg', 'نص الرسالة', '', SMSLIB_H[kind])],
-      rows: all.map(function (x) { var id = smsxId(kind, x), on = incIds.indexOf(id) >= 0, sent = isC && smsSent(id);
-        return X({ icon: 'i-users', icTone: sent ? 'warn' : 'info', title: isC ? x.g.name : x.name, sub: txt(x), tag: sent ? 'أُرسلت اليوم' : '', tagTone: 'warn', sel: on,
-          go: function () { SMSX.ids = on ? SMSX.ids.filter(function (k) { return k !== id; }) : SMSX.ids.concat([id]); render(); } }); }),
-      note: nt,
+    var nl = [];
+    if (sentN) nl.push(pl(sentN, 'مخيم واحد أُرسلت له', '2 مخيم أُرسلت لهما', 'مخيمات أُرسلت لها') + ' رسالة اليوم. اضغط صفه لاستبعاده.');
+    if (parts > 1) nl.push('أطول رسالة ' + mx + ' حرفًا، فتُحسب ' + pl(parts, 'رسالة واحدة', '2 رسالة', 'رسائل') + '.');
+    if (!nat) nl.push('ستُفتح الرسالة في تطبيق الرسائل وتضغط الإرسال هناك.');
+    var diff = inc.length > 1 && inc.some(function (x) { return txt(x) !== txt(inc[0]); });
+    if (diff) nl.push('معاينة لـ' + (isC ? inc[0].g.name : inc[0].name) + ':\n' + txt(inc[0]));
+    var withNum = all.filter(function (x) { return smsNum(isC ? x.g.phone : x.phone); }), allOn = withNum.length > 0 && inc.length === withNum.length, rec = isC ? [] : wsmsRecent();
+    var fl = [fArea('msg', 'نص الرسالة', '', SMSLIB_H[kind])]; fl[0].ord = '-4';
+    if (lib.length || rec.length) { var dd = fDD('lib', 'رسالة سابقة أو محفوظة', [['', 'اختر رسالة…']].concat(lib.map(function (m) { return ['m' + m.id, m.name]; }), rec.map(function (t, i) { return ['r' + i, 'سابقة · ' + (t.length > 28 ? t.slice(0, 28) + '…' : t)]; }))); dd.ord = '-3'; fl.push(dd); }
+    return { title: isC ? 'رسائل المخيمات' : 'رسالة للعمال', sub: inc.length ? who : 'لم تختر أحدًا', actsOrd: '-2',
+      acts: [X({ title: 'حفظ كرسالة', icon: 'i-plus', go: function () { if (String(fv('msg')).trim().length < 2) { say('اكتب النص أولًا'); return; } openSh({ t: 'smsLibOne', kind: kind, id: '' }, { name: '', text: String(fv('msg')).trim() }); } }),
+        X({ title: 'إدارة الرسائل', icon: 'i-chat', go: function () { openSh({ t: 'smsLib', kind: kind }, {}); } }),
+        X({ title: allOn ? 'إلغاء التحديد' : 'تحديد الكل', icon: 'i-check', go: function () { SMSX.ids = allOn ? [] : withNum.map(function (x) { return smsxId(kind, x); }); render(); } })].concat(isC ? [X({ title: 'الوقت والمكان', icon: 'i-clock', go: function () { var c = smsCfg(); openSh({ t: 'campTpl' }, { tpl: c.tpl, time: c.time, place: c.place }); } })] : []),
+      fields: fl,
+      cols: ['المستلمون · ' + inc.length + ' من ' + all.length],
+      rows: all.map(function (x) { var id = smsxId(kind, x), n = smsNum(isC ? x.g.phone : x.phone), on = incIds.indexOf(id) >= 0, sent = isC && smsSent(id), fixPh = function () { if (isC) openSh({ t: 'campOne', id: id }); else openSh({ t: 'wPhone', id: id }, { phone: x.phone || '' }); };
+        return X({ icon: 'i-users', icTone: !n || sent ? 'warn' : 'info', title: isC ? x.g.name : x.name, sub: n ? (isC && x.g.rep ? x.g.rep + ' · ' : '') + (isC ? x.g.phone : x.phone) : 'بلا رقم · اضغط لإضافته', tag: !n ? 'بلا رقم' : sent ? 'أُرسلت اليوم' : '', tagTone: 'warn', sel: !!n && on, lp: fixPh,
+          go: function () { if (!n) { fixPh(); return; } SMSX.ids = on ? SMSX.ids.filter(function (k) { return k !== id; }) : SMSX.ids.concat([id]); render(); } }); }),
+      note: nl.length ? { text: nl.join('\n'), tone: sentN ? 'warn' : 'info' } : null,
       ft: { label: inc.length ? 'تأكيد الإرسال · ' + who : 'اختر مستلمًا', ok: inc.length > 0 && msg.trim().length > 1 && !SMSX.run, go: smsxDo } };
   }
   if (sh.t === 'smsLib') {
@@ -5800,7 +5767,7 @@ function pgToday() {
       lp: function () { var g = E.by(S.bens || [], x.ben); if (g) benQa(g); } })); });
     bl.push(B('rows', { title: 'توزيع القدور', act: 'توزيع', actGo: function () { openSh({ t: 'distDay' }, { ben: '', pots: '', dish: distDish0() }); }, items: drows }));
   }
-  if (f !== 'external' && campsToday().length) bl.push(B('acts', { items: [X({ title: 'رسائل الصباح للمخيمات', icon: 'i-chat', go: function () { CSMS.sel = null; openSh({ t: 'campSms' }, {}); } })] }));
+  if (f !== 'external' && campsToday().length) bl.push(B('acts', { items: [X({ title: 'رسائل الصباح للمخيمات', icon: 'i-chat', go: function () { smsOpenCamps(); } })] }));
   var tmw = iso(new Date(Date.now() + 864e5));
   if (f !== 'external') planDistBlocks(plans().filter(function (p) { return p.date <= tmw; })).forEach(function (b) { bl.push(b); });
   /* المال والعطلة وإغلاق اليوم على مستوى اليوم لا النوع: تظهر في «الكل» وحده فلا تبقى ثابتة بين تبويبي النوع (المالك 2026-11-21) */
@@ -6066,7 +6033,7 @@ function pgWorkers() {
     X({ label: 'مستحق لهم', value: money(owed), sub: 'مجموع الأرصدة', go: function () { openSh({ t: 'kOweW' }); } })]).concat(isAcc ? [X({ label: 'عليهم', value: money(ower), sub: 'سلف وخصوم', endTone: ower ? 'warn' : '' })] : []) }));
   bl.push(B('acts', { items: [
     isAcc ? null : X({ title: 'حضور الباقين', icon: 'i-check', go: function () { allPresent(); } }),
-    X({ title: 'رسالة للعمال', icon: 'i-chat', go: function () { WSMS.sel = null; openSh({ t: 'wSms' }, { msg: '' }); } }),
+    X({ title: 'رسالة للعمال', icon: 'i-chat', go: function () { wsmsOpen(); } }),
     X({ title: 'دفع الأسبوع', icon: 'i-wallet', go: function () { openSh({ t: 'settle' }, { sel: W.filter(function (w) { return wBal(w) > 0; }).map(function (w) { return w.id; }).join(',') }); } })].filter(Boolean) }));
   if (m === 'wk') { bl.push(weekBlock(W)); return bl; }
   var wl = (S.workers || []).filter(function (w) { return !w.arch || A.showArch; }), wm = A.sort.workers;
@@ -7277,10 +7244,10 @@ function shell() {
     shOn: !!s.sh, shClose: shut,
     shTitle: f.title || '', shSub: f.sub || '', shHasSub: !!f.sub, shHdBg: tn ? tn.hdBg : '#FFFFFF', shHdBd: tn ? tn.line : 'transparent', shHasTag: !!tn, shTag: tn ? (f.toneTag || tn.tag) : '', shTagBg: tn ? tn.line : '', shTagFg: '#FFFFFF',
     shHasSearch: !!f.search, shQ: s.q, shPh: f.search || '', shOnQ: function (v) { setState({ q: v }); },
-    shHasCols: !!f.cols, shCol0: f.cols ? f.cols[0] : '', shCol1: f.cols ? f.cols[1] : '', shCol2: f.cols ? f.cols[2] : '', shCol3: f.cols ? f.cols[3] : '', shHasActs: !!(f.acts && f.acts.length), shActs: f.acts || [], shActsCols: (function () { var n = (f.acts || []).length; return n === 6 ? 'repeat(3,1fr)' : n >= 7 ? 'repeat(4,1fr)' : 'repeat(auto-fit,minmax(58px,1fr))'; })(),
+    shCd1: f.cols && f.cols[1] ? 'block' : 'none', shCd2: f.cols && f.cols[2] ? 'block' : 'none', shCd3: f.cols && f.cols[3] ? 'block' : 'none', shHasCols: !!f.cols, shCol0: f.cols ? f.cols[0] : '', shCol1: f.cols ? f.cols[1] : '', shCol2: f.cols ? f.cols[2] : '', shCol3: f.cols ? f.cols[3] : '', shOrdA: f.actsOrd || '0', shHasActs: !!(f.acts && f.acts.length), shActs: f.acts || [], shActsCols: (function () { var n = (f.acts || []).length; return n === 6 ? 'repeat(3,1fr)' : n >= 7 ? 'repeat(4,1fr)' : 'repeat(auto-fit,minmax(58px,1fr))'; })(),
     shRows: f.rows || [], shHasRows: !!(f.rows && f.rows.length), shHasEmpty: !!f.empty && !(f.rows && f.rows.length), shEmpty: f.empty || '',
     shHasDup: !!f.dup, shDup: f.dup || '', shHasAdd: !!f.add, shAddLabel: f.add ? f.add.label : '', shAddGo: f.add ? f.add.go : noop, shHasAdd2: !!f.add2, shAdd2Label: f.add2 ? f.add2.label : '', shAdd2Go: f.add2 ? f.add2.go : noop,
-    shFields: (f.fields || []).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } return Object.assign({ sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); }),
+    shFields: (f.fields || []).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } return Object.assign({ ord: '0', sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); }),
     shHasBusy: !!f.busy, shBusyText: f.busy ? f.busy.text : '', shBusyW: f.busy && f.busy.pct >= 0 ? Math.max(4, Math.round(f.busy.pct * 100)) + '%' : '40%', shBusyAnim: f.busy && f.busy.pct >= 0 ? 'none' : 'kind 1.3s ease-in-out infinite', shBusyHint: f.busy ? f.busy.hint || '' : '',
     shHasNote: !!nt, shNote: nt ? nt.text : '', shNoteBg: ntn[0], shNoteFg: ntn[1],
     shHasFooter: !!sft, shFtLabel: sft ? sft.label : '', shFtDisabled: sft ? !sft.ok : false, shFtBg: sft && sft.ok ? (tn ? tn.line : (DESTR.test(sft.label) ? '#B3261E' : '#14563A')) : '#D9DDD8', shFtFg: sft && sft.ok ? '#FFFFFF' : '#4A544F',
