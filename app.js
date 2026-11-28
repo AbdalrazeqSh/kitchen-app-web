@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.231';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.232';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -535,6 +535,9 @@ function fTime(k, label, hint) { var f = fText(k, label, '', 'text', hint); f.is
 /* قائمة منسدلة: تُعرض القيمة الحالية وحدها، والنقر عليها يفتح الخيارات الأخرى. تُستعمل لكل اختيار عملة في النوافذ */
 /* قائمة منسدلة مضغوطة لقائمة خيارات طويلة (وحدة، تعبئة، تخزين، فئة، مكان، يوم، وقت): الخيارات كلها موجودة بسطر واحد بدل رقائق تلتف على 3 صفوف (المالك 2026-11-23: «نفس العناصر مترتبة أحسن») */
 function fDD(k, label, opts, hint) { var z = opts.filter(function (o) { return o[0] === ''; })[0], f = fSelect(k, label, opts, fv(k) == null ? '' : fv(k), (fv(k) == null || fv(k) === '') && z ? z[1] : undefined); if (hint) { f.hint = hint; f.hasHint = true; } return f; }
+/* «أو … جديد»: خيار «+ جديد…» داخل القائمة نفسها يُظهر خانة الاسم عند اختياره فقط (لا خانتان متجاورتان بلا ضرورة؛ المالك 2026-11-28) */
+function fDDN(k, nk, label, opts, newLabel, ph, hint) { var fl = [fDD(k, label, opts.concat([['__new', newLabel || '+ جديد…']]), hint)]; if (fv(k) === '__new') fl.push(fText(nk, 'الاسم', ph || '')); return fl; }
+function fPick(k, nk) { var v = fv(k); return v === '__new' ? (fv(nk) || '').trim() : v; }
 function fSelect(k, label, opts, sel, closedLabel) {
   var ok = k + '_o', open = fv(ok) === '1', cur = opts.filter(function (o) { return o[0] === sel; })[0] || opts[0], f = fChips(k, label, opts, undefined, true);
   var tog = function () { A.form[ok] = open ? '' : '1'; render(); };
@@ -835,7 +838,7 @@ function pgAssets() {
 }
 
 function doAddAsset() {
-  var nm = fv('name').trim(), cat = (fv('catNew') || '').trim() || fv('cat') || 'أخرى', loc = (fv('locNew') || '').trim() || fv('loc') || 'المطبخ', qty = Math.round(num('qty')), note = (fv('note') || '').trim(), pid = phTake();
+  var nm = fv('name').trim(), cat = fPick('cat', 'catNew') || 'أخرى', loc = fPick('loc', 'locNew') || 'المطبخ', qty = Math.round(num('qty')), note = (fv('note') || '').trim(), pid = phTake();
   S.assets = S.assets || []; S.acats = acats().slice(); S.alocs = alocs().slice();
   if (S.acats.indexOf(cat) < 0) S.acats.push(cat); if (S.alocs.indexOf(loc) < 0) S.alocs.push(loc);
   var a = { id: newId('a', S.assets), name: nm, cat: cat, loc: loc, qty: qty, bad: 0, out: 0, note: note, cdate: today(), log: [] }; phTag(a, pid);
@@ -843,7 +846,7 @@ function doAddAsset() {
   save(); setState({ sh: null, form: {}, acat: 'all' }); say('أُضيف «' + nm + '» إلى الموجودات');
 }
 function doEditAsset(id) {
-  var a = asset(id), nm = fv('name').trim(), cat = (fv('catNew') || '').trim() || fv('cat') || a.cat, loc = (fv('locNew') || '').trim() || fv('loc') || a.loc, note = (fv('note') || '').trim(), ch = [], pid = phTake();
+  var a = asset(id), nm = fv('name').trim(), cat = fPick('cat', 'catNew') || a.cat, loc = fPick('loc', 'locNew') || a.loc, note = (fv('note') || '').trim(), ch = [], pid = phTake();
   S.acats = acats().slice(); S.alocs = alocs().slice(); if (S.acats.indexOf(cat) < 0) S.acats.push(cat); if (S.alocs.indexOf(loc) < 0) S.alocs.push(loc);
   if (a.name !== nm) ch.push('الاسم إلى «' + nm + '»'); if (a.cat !== cat) ch.push('الفئة: ' + cat); if (a.loc !== loc) ch.push('المكان: ' + loc); if ((a.note || '') !== note) ch.push('الملاحظة');
   a.name = nm; a.cat = cat; a.loc = loc; a.note = note; if (pid) { a.ph = pid; ch.push('صورة القطعة'); } if (ch.length) audit('تعديل «' + nm + '» في الموجودات: ' + ch.join('، '));
@@ -867,9 +870,9 @@ function assetSheet(sh) {
     case 'addAsset': case 'assetEdit': {
       var aed = sh.t === 'assetEdit', a0 = aed ? asset(sh.id) : null;
       nm = fv('name').trim(); dup = AA(true).filter(function (x) { return norm(x.name) === norm(nm) && (!aed || x.id !== a0.id); })[0];
-      var aq = Math.round(num('qty')), fl = [fText('name', 'الاسم', 'مثال: قدر 60 لتر'), fDD('cat', 'الفئة', acats().map(function (c) { return [c, c]; })), fText('catNew', 'أو فئة جديدة', 'مثال: تبريد')];
+      var aq = Math.round(num('qty')), fl = [fText('name', 'الاسم', 'مثال: قدر 60 لتر'), fDD('cat', 'الفئة', acats().map(function (c) { return [c, c]; }).concat([['__new', '+ فئة جديدة…']]))]; if (fv('cat') === '__new') fl.push(fText('catNew', 'اسم الفئة', 'مثال: تبريد'));
       if (!aed) fl.push(fText('qty', 'العدد', '0', 'numeric', 'كم قطعة سليمة عندك الآن؟ التعطّل والإعارة تُسجَّل بعدها كحركات.'));
-      fl.push(fDD('loc', 'مكانه', alocs().map(function (c) { return [c, c]; }))); fl.push(fText('locNew', 'أو مكان جديد', 'مثال: سطح المبنى')); fl.push(fText('note', 'ملاحظة (اختياري)', 'مثال: سعة، موديل، رقم تسلسلي')); fl.push(fPhoto('صورة القطعة (اختياري)'));
+      fl.push(fDD('loc', 'مكانه', alocs().map(function (c) { return [c, c]; }).concat([['__new', '+ مكان جديد…']]))); if (fv('loc') === '__new') fl.push(fText('locNew', 'اسم المكان', 'مثال: سطح المبنى')); fl.push(fText('note', 'ملاحظة (اختياري)', 'مثال: سعة، موديل، رقم تسلسلي')); fl.push(fPhoto('صورة القطعة (اختياري)'));
       R = { title: aed ? 'بيانات ' + a0.name : 'موجود جديد', sub: aed ? 'العدد والحالة تتغير بالحركات والجرد فقط' : 'قدر أو أداة أو معدّة للمطبخ', fields: fl,
         dup: dup ? 'يوجد «' + dup.name + '» بنفس الاسم' + (dup.arch ? ' (مؤرشف: استعده من الأرشيف)' : '') + '.' : '',
         ft: { label: aed ? 'حفظ البيانات' : 'حفظ في الموجودات', ok: nm.length > 1 && !dup && (aed || aq > 0), go: function () { if (aed) doEditAsset(a0.id); else doAddAsset(); } } };
@@ -1177,7 +1180,7 @@ function shareChefPlan(p) { chefOpen({ k: 'plan', id: p.id }); }
 
 /* ---------- نافذة بند التكلفة ---------- */
 function doXline(idx) {
-  var d = A.draft, k = (fv('kNew') || '').trim() || fv('k'), xl = (d.xl || []).slice(), e = { k: k, amt: num('amt'), note: (fv('note') || '').trim() };
+  var d = A.draft, k = fPick('k', 'kNew'), xl = (d.xl || []).slice(), e = { k: k, amt: num('amt'), note: (fv('note') || '').trim() };
   if (idx != null) xl[idx] = e; else xl.push(e);
   S.xkinds = xkinds().slice(); if (S.xkinds.indexOf(k) < 0) S.xkinds.push(k);
   A.draft = Object.assign({}, d, { xl: xl }); save(); shut(); say(idx != null ? 'حُفظ البند' : 'أُضيف البند «' + k + '»');
@@ -1187,13 +1190,13 @@ function batchxSheet(sh) {
   switch (sh.t) {
     case 'chefOpt': return chefOptSheet(sh);
     case 'xline': {
-      var xi = sh.idx, xk = (fv('kNew') || '').trim() || fv('k'), xa = num('amt');
+      var xi = sh.idx, xk = fPick('k', 'kNew'), xa = num('amt');
       return { title: xi != null ? 'تعديل بند' : 'بند تكلفة إضافي', sub: 'يُضاف إلى تكلفة الطبخة وحساب الجهة', fields: [
-          fChips('k', 'نوع البند', xkinds().map(function (t) { return [t, t]; })),
-          fText('kNew', 'أو نوع جديد', 'مثال: تغليف'),
+          fDD('k', 'نوع البند', xkinds().map(function (t) { return [t, t]; }).concat([['__new', '+ نوع جديد…']])),
+          fv('k') === '__new' ? fText('kNew', 'اسم النوع', 'مثال: تغليف') : null,
           fText('amt', 'المبلغ (₪)', '0', 'decimal'),
           fText('note', 'البيان (اختياري)', 'مثال: يومان × 3 عمال')
-        ], ft: { label: xi != null ? 'حفظ البند' : 'إضافة البند', ok: !!xk && xa > 0, go: function () { doXline(xi); } },
+        ].filter(Boolean), ft: { label: xi != null ? 'حفظ البند' : 'إضافة البند', ok: !!xk && xa > 0, go: function () { doXline(xi); } },
         ft2: xi != null ? { label: 'حذف البند', go: function () { doDelX(xi); } } : null };
     }
   }
@@ -1308,10 +1311,10 @@ function pgCal() {
 function calWhoList() { return people().filter(function (p) { return p.preset !== 'observer' && p.preset !== 'worker'; }).concat(activeW().filter(function (w) { return !people().some(function (p) { return p.id === w.id; }); })); }
 function calWho(id) { return E.by(people(), id) || E.by(activeW(), id) || null; }
 function calFromForm() {
-  var dsel = fv('dsel'), dtxt = fv('dtxt'), off = dsel !== '' ? parseInt(dsel, 10) : (dtxt ? parseDate(dtxt) : null), tNew = fv('tNew').trim(), tp = tNew ? parseTime(tNew) : null;
-  return { title: fv('title').trim(), kind: fv('kind') || 'task', off: off, t: tNew ? (tp || '') : fv('t'), tBad: !!tNew && !tp, rep: fv('rep'), rem: fv('rem') || 'at', who: fv('who') || 'p1', party: fv('party').trim(), amt: num('amt'), dir: fv('dir') || 'out', note: fv('note').trim() };
+  var dsel = fv('dsel'), dtxt = fv('dtxt'), off = dsel === 'other' || dsel === '' ? (dtxt ? parseDate(dtxt) : null) : parseInt(dsel, 10), tOth = fv('t') === 'other', tNew = tOth ? fv('tNew').trim() : '', tp = tNew ? parseTime(tNew) : null;
+  return { title: fv('title').trim(), kind: fv('kind') || 'task', off: off, t: tOth ? (tp || '') : fv('t'), tBad: tOth && !tp, rep: fv('rep'), rem: fv('rem') || 'at', who: fv('who') || 'p1', party: fv('party').trim(), amt: num('amt'), dir: fv('dir') || 'out', note: fv('note').trim() };
 }
-function calForm(e) { return { title: e.title, kind: e.kind, dsel: '', dtxt: e.date, t: e.t || '', tNew: '', rep: e.rep || '', rem: e.rem || 'at', who: e.who || 'p1', party: e.party || '', amt: e.amt ? String(e.amt) : '', dir: e.dir || 'out', note: e.note || '' }; }
+function calForm(e) { return { title: e.title, kind: e.kind, dsel: (function (o) { return o != null && o >= 0 && o < 7 ? String(o) : 'other'; })(parseDate(e.date)), dtxt: e.date, t: !e.t || ['08:00','12:00','16:00','20:00'].indexOf(e.t) >= 0 ? (e.t || '') : 'other', tNew: ['', '08:00','12:00','16:00','20:00'].indexOf(e.t || '') >= 0 ? '' : e.t, rep: e.rep || '', rem: e.rem || 'at', who: e.who || 'p1', party: e.party || '', amt: e.amt ? String(e.amt) : '', dir: e.dir || 'out', note: e.note || '' }; }
 function calLog(e, what) { e.log = e.log || []; e.log.unshift({ date: today(), what: what }); }
 function doSaveEv(id) {
   var c = calFromForm(), C = calS(), e = id ? E.by(C.ev, id) : null;
@@ -1334,7 +1337,7 @@ function doSnooze(key, days) {
 }
 function doEvArch(id, on) { var e = E.by(calS().ev, id); e.arch = on; calLog(e, on ? 'إيقاف' : 'استعادة'); save(); armCal(); shut(); say(on ? 'أُوقف الموعد ويمكن استعادته من «التنبيهات»' : 'استُعيد الموعد'); }
 function doRule(id) {
-  var r = E.by(calS().rules, id), tt = fv('rt') ? parseTime(fv('rt')) : fv('rt0');
+  var r = E.by(calS().rules, id), tt = fv('rt0') === 'other' ? parseTime(fv('rt')) : fv('rt0');
   r.on = fv('on') === 'yes'; if (r.per === 'w') r.dow = parseInt(fv('dow'), 10); else r.dom = Math.max(1, Math.min(28, parseInt(fv('dom'), 10) || 1)); if (tt) r.t = tt;
   save(); armCal(); setState({ sh: { t: 'calNotif' }, form: {}, q: '' }); say('حُفظ');
 }
@@ -1361,10 +1364,10 @@ function calSheet(sh) {
     case 'calAdd': case 'calEdit': {
       var ced = sh.t === 'calEdit', ce = ced ? E.by(C.ev, sh.id) : null, cf = calFromForm(), fl = [], days = []; for (var di = 0; di < 7; di++) days.push([String(di), cLabel(di)]);
       fl.push(fText('title', 'العنوان', 'مثال: دفعة جهة أو توصيل طلبية'));
-      fl.push(fChips('kind', 'النوع', [['task', 'مهمة'], ['pay', 'دفعة'], ['order', 'تسليم'], ['event', 'حدث في الأجندة']], cf.kind === 'event' ? 'الحدث علامة على ما جرى أو سيجري: لا يحتاج تنفيذًا ولا يظهر متأخرًا.' : ''));
+      fl.push(fChips('kind', 'النوع', [['task', 'مهمة'], ['pay', 'دفعة'], ['order', 'تسليم'], ['event', 'حدث']], cf.kind === 'event' ? 'الحدث علامة على ما جرى أو سيجري: لا يحتاج تنفيذًا ولا يظهر متأخرًا.' : ''));
       if (cf.kind === 'pay') { fl.push(fText('party', 'الجهة', 'مثال: مداد الخير')); fl.push(fText('amt', 'المبلغ بالشيكل (اختياري)', '0', 'decimal')); fl.push(fSeg('dir', 'الاتجاه', [['in', 'لنا (نقبضها)', 'ok'], ['out', 'علينا (ندفعها)', 'bad']])); }
-      fl.push(fDD('dsel', 'اليوم', days)); fl.push(fDate('dtxt', 'أو اختر من التقويم'));
-      fl.push(fDD('t', 'الوقت', [['', 'بدون وقت'], ['08:00', '8 ص'], ['12:00', '12 ظ'], ['16:00', '4 م'], ['20:00', '8 م']])); fl.push(fTime('tNew', 'أو وقت آخر'));
+      days.push(['other', 'تاريخ آخر…']); fl.push(fDD('dsel', 'اليوم', days)); if (fv('dsel') === 'other') { if (!fv('dtxt')) A.form.dtxt = today(); fl.push(fDate('dtxt', 'التاريخ', '', '')); }
+      fl.push(fDD('t', 'الوقت', [['', 'بدون وقت'], ['08:00', '8 ص'], ['12:00', '12 ظ'], ['16:00', '4 م'], ['20:00', '8 م'], ['other', 'وقت آخر…']])); if (fv('t') === 'other') fl.push(fTime('tNew', 'الساعة'));
       fl.push(fChips('rep', 'التكرار', [['', 'لا يتكرر'], ['d', 'يوميًا'], ['w', 'أسبوعيًا'], ['m', 'شهريًا']])); fl.push(fDD('rem', 'التنبيه', [['none', 'بلا تنبيه'], ['at', 'وقت الموعد'], ['1h', 'قبله بساعة'], ['1d', 'قبله بيوم'], ['1d+at', 'قبله بيوم وفي الوقت']]));
       fl.push(fDD('who', 'يخص', calWhoList().map(function (p) { return [p.id, p.name]; }))); fl.push(fText('note', 'ملاحظة (اختياري)', ''));
       var cfr = cf.off != null ? calFires({ t: cf.t, rem: cf.rem }, cf.off) : [];
@@ -1400,7 +1403,7 @@ function calSheet(sh) {
         X({ icon: 'i-alert', icTone: cs2.on ? 'ok' : 'warn', title: 'إشعارات التطبيق', sub: cs2.on ? 'تصل حتى والتطبيق مغلق ودون إنترنت' : 'متوقفة: لن يصلك أي تنبيه', tag: cs2.on ? 'تعمل' : 'متوقفة', tagTone: cs2.on ? 'ok' : 'warn', chev: true, go: function () { doCalSet('on', !cs2.on); } }),
         X({ icon: 'i-clock', icTone: 'info', title: 'الملخص الصباحي', sub: cs2.sum ? 'إشعار واحد الساعة ' + cTime(cs2.sum) + ' بمواعيد اليوم والمتأخرة' : 'متوقف', tag: cs2.sum ? cTime(cs2.sum) : 'متوقف', tagTone: cs2.sum ? 'info' : 'mute', chev: true, go: function () { var l = ['07:30', '08:00', '06:30', '']; doCalSet('sum', l[(l.indexOf(cs2.sum) + 1) % l.length]); } }),
         X({ icon: 'i-clock', icTone: 'mute', title: 'وقت المواعيد بلا ساعة', sub: 'ينبّه فيه إن لم تحدد وقتًا للموعد', tag: cTime(cs2.defT), tagTone: 'mute', chev: true, go: function () { var l = ['08:00', '09:00', '07:00']; doCalSet('defT', l[(l.indexOf(cs2.defT) + 1) % l.length]); } })];
-      var rr = C.rules.map(function (r) { return X({ icon: 'i-calendar', icTone: r.on ? 'info' : 'mute', title: r.name, sub: (r.per === 'w' ? 'كل ' + CAL_DN[r.dow] : 'يوم ' + r.dom + ' من كل شهر') + ' · ' + cTime(r.t), tag: r.on ? 'يعمل' : 'متوقف', tagTone: r.on ? 'ok' : 'mute', chev: true, go: function () { openSh({ t: 'calRule', id: r.id }, { on: r.on ? 'yes' : 'no', dow: String(r.dow), dom: String(r.dom), rt0: r.t, rt: '' }); } }); });
+      var rr = C.rules.map(function (r) { return X({ icon: 'i-calendar', icTone: r.on ? 'info' : 'mute', title: r.name, sub: (r.per === 'w' ? 'كل ' + CAL_DN[r.dow] : 'يوم ' + r.dom + ' من كل شهر') + ' · ' + cTime(r.t), tag: r.on ? 'يعمل' : 'متوقف', tagTone: r.on ? 'ok' : 'mute', chev: true, go: function () { openSh({ t: 'calRule', id: r.id }, { on: r.on ? 'yes' : 'no', dow: String(r.dow), dom: String(r.dom), rt0: ['07:00','09:00','10:00','14:00','18:00'].indexOf(r.t) >= 0 ? r.t : 'other', rt: ['07:00','09:00','10:00','14:00','18:00'].indexOf(r.t) >= 0 ? '' : r.t }); } }); });
       var arc = C.ev.filter(function (e) { return e.arch; }).map(function (e) { return X({ icon: 'i-lock', icTone: 'mute', title: e.title, sub: 'موقوف', tag: 'استعادة', tagTone: 'info', chev: true, go: function () { doEvArch(e.id, false); } }); });
       R = { title: 'التنبيهات', sub: 'تُجدوَل على جهازك، فلا تحتاج إنترنت', rows: nr.concat(rr).concat(arc), note: { text: 'الصفوف الأولى للإعدادات، والتالية مواعيد تلقائية تتولّد كل أسبوع أو شهر (اضغط للتعديل). المواعيد الموقوفة في الأسفل ويمكن استعادتها.', tone: 'info' } };
       break;
@@ -1408,8 +1411,8 @@ function calSheet(sh) {
     case 'calRule': {
       var cru = E.by(C.rules, sh.id), crf = [fChips('on', 'الحالة', [['yes', 'يعمل'], ['no', 'متوقف']])];
       if (cru.per === 'w') crf.push(fChips('dow', 'اليوم', [0, 1, 2, 3, 4, 5, 6].map(function (d) { return [String(d), CAL_DN[d]]; }))); else crf.push(fText('dom', 'يوم الشهر (1 إلى 28)', '1', 'numeric'));
-      crf.push(fChips('rt0', 'الوقت', [['07:00', '7 ص'], ['09:00', '9 ص'], ['10:00', '10 ص'], ['14:00', '2 م'], ['18:00', '6 م']])); crf.push(fText('rt', 'أو وقت آخر', 'مثال: 11:30'));
-      R = { title: cru.name, sub: cru.per === 'w' ? 'يتكرر أسبوعيًا' : 'يتكرر شهريًا', fields: crf, ft: { label: 'حفظ', ok: !fv('rt') || parseTime(fv('rt')) != null, go: function () { doRule(cru.id); } } };
+      crf.push(fChips('rt0', 'الوقت', [['07:00', '7 ص'], ['09:00', '9 ص'], ['10:00', '10 ص'], ['14:00', '2 م'], ['18:00', '6 م'], ['other', 'وقت آخر…']])); if (fv('rt0') === 'other') crf.push(fText('rt', 'الساعة', 'مثال: 11:30'));
+      R = { title: cru.name, sub: cru.per === 'w' ? 'يتكرر أسبوعيًا' : 'يتكرر شهريًا', fields: crf, ft: { label: 'حفظ', ok: fv('rt0') !== 'other' || parseTime(fv('rt')) != null, go: function () { doRule(cru.id); } } };
       break;
     }
     case 'calSnz': {
@@ -6579,16 +6582,15 @@ function shDesc() {
       break;
     }
     case 'itemEdit': {
-      it = item(sh.id); var hasStk = itemTotal(it.id) !== 0, eu = hasStk ? it.unit : ((fv('unitNew') || '').trim() || fv('unit') || it.unit);
-      var ept = (fv('packNew') || '').trim() || fv('packType'), epn = num('packN'), epack = ept && ept !== 'none' && epn > 0 ? { name: ept, n: epn } : null, efl = [fText('name', 'اسم الصنف', it.name, 'text', 'تغيير الاسم لا يمس الرصيد ولا الحركات ولا الوصفات؛ يبقى الاسم القديم اسمًا آخر للصنف.')];
-      if (!hasStk) { efl.push(fDD('unit', 'الوحدة الأساسية (الصغرى)', (S.units || []).map(function (u) { return [u, u]; }), 'أصغر وحدة يُعدّ بها الصنف. تُغيَّر فقط ما دام رصيده صفرًا.')); efl.push(fText('unitNew', 'أو وحدة جديدة', 'مثال: جالون')); }
-      efl.push(fDD('packType', 'وحدة التعبئة (الكبرى)', [['none', 'بدون']].concat(packTypes().map(function (t) { return [t, t]; })), 'ما يصل به الصنف من المورّد: شوال، كرتونة…'));
-      efl.push(fText('packNew', 'أو نوع تعبئة جديد', 'مثال: جركن'));
+      it = item(sh.id); var hasStk = itemTotal(it.id) !== 0, eu = hasStk ? it.unit : (fPick('unit', 'unitNew') || it.unit);
+      var ept = fPick('packType', 'packNew'), epn = num('packN'), epack = ept && ept !== 'none' && epn > 0 ? { name: ept, n: epn } : null, efl = [fText('name', 'اسم الصنف', it.name, 'text', 'تغيير الاسم لا يمس الرصيد ولا الحركات ولا الوصفات؛ يبقى الاسم القديم اسمًا آخر للصنف.')];
+      if (!hasStk) { efl.push(fDD('unit', 'الوحدة الأساسية (الصغرى)', (S.units || []).map(function (u) { return [u, u]; }).concat([['__new', '+ وحدة جديدة…']]), 'أصغر وحدة يُعدّ بها الصنف. تُغيَّر فقط ما دام رصيده صفرًا.')); if (fv('unit') === '__new') efl.push(fText('unitNew', 'اسم الوحدة', 'مثال: جالون')); }
+      efl.push(fDD('packType', 'وحدة التعبئة (الكبرى)', [['none', 'بدون']].concat(packTypes().map(function (t) { return [t, t]; })).concat([['__new', '+ نوع تعبئة جديد…']]), 'ما يصل به الصنف من المورّد: شوال، كرتونة…'));
+      if (fv('packType') === '__new') efl.push(fText('packNew', 'اسم التعبئة', 'مثال: جركن'));
       efl.push(fText('packN', 'سعة العبوة: كم ' + eu + ' فيها؟', '25', 'decimal', 'تتغير سعة الشوال والكرتونة بحسب المورّد، فعدّلها هنا متى تغيّرت. الأرصدة تبقى بالـ' + eu + ' ولا تتأثر.'));
-      efl.push(fDD('cond', 'نوع التخزين', conds().map(function (t) { return [t, t]; })));
+      efl.push(fDD('cond', 'نوع التخزين', conds().map(function (t) { return [t, t]; }).concat([['__new', '+ نوع تخزين جديد…']]))); if (fv('cond') === '__new') efl.push(fText('condNew', 'اسم نوع التخزين', 'مثال: يحتاج تبريد'));
       efl.push(fChips('grp', 'المجموعة', [['', 'أساسي'], ['spice', 'بهارات']]));
       efl.push(fText('alias', 'أسماء أخرى للصنف', 'مثال: صلصة، رب البندورة', 'text', 'الأسماء التي تكتبها الجهات في طلبياتها. افصل بينها بفاصلة.'));
-      efl.push(fText('condNew', 'أو نوع تخزين جديد', 'مثال: يحتاج تبريد'));
       efl.push(fText('price', 'آخر سعر للـ' + eu + ' (اختياري)', '0', 'decimal')); efl.push(fText('sup', 'المورّد المعتاد (اختياري)', 'مثال: أبو أحمد للخضار', 'text', 'تُجمَّع به قائمة المشتريات'));
       var tq = itemTotal(it.id);
       R = { title: 'بيانات ' + it.name, sub: 'الوحدة الأساسية: ' + it.unit + ' · الرصيد الكلي ' + fmt(tq), fields: efl,
@@ -6966,11 +6968,11 @@ function doEditItem(id) {
     if (dupN) { say('يوجد صنف باسم «' + dupN.name + '» بالفعل'); return; }
     oldNm = it.name; it.name = nn; /* الرقم المعرّف ثابت فكل الحركات والوصفات تتبع الاسم الجديد */
   }
-  var unit = it.unit, pt = (fv('packNew') || '').trim() || fv('packType'), pn = num('packN'), price = num('price');
-  if (itemTotal(id) === 0) { unit = (fv('unitNew') || '').trim() || fv('unit') || it.unit; if ((S.units || []).indexOf(unit) < 0) S.units.push(unit); }
+  var unit = it.unit, pt = fPick('packType', 'packNew'), pn = num('packN'), price = num('price');
+  if (itemTotal(id) === 0) { unit = fPick('unit', 'unitNew') || it.unit; if ((S.units || []).indexOf(unit) < 0) S.units.push(unit); }
   var pack = pt && pt !== 'none' && pn > 0 ? { name: pt, n: pn } : null, arr = packsOf(it).slice();
   if (JSON.stringify(it.pack || null) !== JSON.stringify(pack) && pack) { arr = arr.filter(function (x) { return !(x.name === pack.name && x.n === pack.n); }); arr.unshift(pack); }
-  it.unit = unit; it.pack = pack; it.packs = arr; it.cond = (fv('condNew') || '').trim() || fv('cond') || 'جاف'; it.grp = fv('grp') === 'spice' ? 'spice' : '';
+  it.unit = unit; it.pack = pack; it.packs = arr; it.cond = fPick('cond', 'condNew') || 'جاف'; it.grp = fv('grp') === 'spice' ? 'spice' : '';
   it.alias = aliasList(fv('alias') + (oldNm ? '،' + oldNm : '')).filter(function (a) { return norm(a) !== norm(it.name); }); it.sup = (fv('sup') || '').trim(); if (price > 0) it.price = price;
   setState({ sh: { t: 'item', id: id }, form: {} }); mutated('حُفظت بيانات «' + it.name + '»');
 }
