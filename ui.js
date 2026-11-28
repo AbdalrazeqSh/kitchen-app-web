@@ -158,6 +158,18 @@ function uiAnim(pkChanged, tdir) {
   else if (subAnim >= 0) { for (var i = subAnim + 1; i < sc.children.length; i++) run(sc.children[i], 'ksubc'); }
   subAnim = -1;
 }
+/* القائمة المنسدلة تُقاس بعد كل رسم: تنزل إن اتسع الأسفل داخل المنطقة المرئية (لا تُقصّ بالشريط السفلي ولا بحافة الشاشة) وإلا تنقلب للأعلى، وارتفاعها يُقصّ على المتاح (المالك 2026-11-28: «ما يفتح ومش معمول حساب اللمس») */
+function ddFit() {
+  var l = root.querySelector('[data-ddl]'); if (!l) return;
+  var sc = l.closest('[style*="overflow-y:auto"]'), btn = l.parentNode.firstElementChild; if (!sc || !btn) return;
+  l.style.top = 'calc(100% + 4px)'; l.style.bottom = ''; l.style.maxHeight = '236px';
+  var sr = sc.getBoundingClientRect(), br = btn.getBoundingClientRect(), top = Math.max(sr.top, 0) + 6, bot = Math.min(sr.bottom, window.innerHeight) - 6;
+  var h = Math.min(l.scrollHeight, 236), below = bot - br.bottom - 4, above = br.top - top - 4;
+  if (below >= h || below >= above) l.style.maxHeight = Math.max(120, Math.min(236, below)) + 'px';
+  else { l.style.top = 'auto'; l.style.bottom = 'calc(100% + 4px)'; l.style.maxHeight = Math.max(120, Math.min(236, above)) + 'px'; }
+  var lr = l.getBoundingClientRect(); if (lr.bottom > bot + 1 || lr.top < top - 1) { try { l.scrollIntoView({ block: 'nearest' }); } catch (er) {} }
+  var on = l.querySelector('button[style*="#EAF3EE"]'); if (on) { var ot = on.offsetTop; if (ot + on.offsetHeight > l.clientHeight) l.scrollTop = ot - 4; }
+}
 function fitAll() { [].forEach.call(root.querySelectorAll('textarea.gr'), function (t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }); }
 function render(mode) {
   if (!root) return;
@@ -174,7 +186,7 @@ function render(mode) {
   for (var c = tplRoot.firstChild; c; c = c.nextSibling) out += walk(c, props);
   if (mode === 'morph' && root.firstChild) { var tmp = document.createElement('div'); tmp.innerHTML = out; morphKids(root, tmp); } else root.innerHTML = out;
   [].forEach.call(root.querySelectorAll('[style*="overflow-y:auto"]'), function (e, i) { if (scr[i] != null) e.scrollTop = scr[i]; });
-  fitAll();
+  fitAll(); ddFit();
   if (mode !== 'morph' || subAnim >= 0) uiAnim(pkChanged, tdir);
   if (calcKey != null) { var ce = root.querySelector('[data-hi="' + calcKey + '"]'); if (ce && ce.closest('.ff')) ce.closest('.ff').classList.add('co'); else calcKey = null; }
   if (keep != null) { var el = root.querySelector('[data-hi="' + keep + '"]'); if (el) { restoring = true; el.focus(); restoring = false; try { if (pos === 'end') el.setSelectionRange(el.value.length, el.value.length); else if (pos) el.setSelectionRange(pos[0], pos[1]); } catch (e) {} } }
@@ -230,8 +242,10 @@ function mount(el, props) {
     var nt = function (te) { if (te.cancelable) te.preventDefault(); }; document.addEventListener('touchmove', nt, { passive: false });
     mine.forEach(function (c) { c.style.position = 'relative'; c.style.zIndex = '5'; c.style.background = '#F3F7F4'; c.style.boxShadow = '0 6px 18px rgba(0,0,0,.18)'; c.style.borderRadius = '12px'; });
     var natTop = function () { mine.forEach(function (c) { c.style.transform = ''; }); return mine[0].getBoundingClientRect().top; };
+    var lastEv = null, scEl = h.closest('[style*="overflow-y:auto"]'), tick = 0;
+    var edge = function () { if (!scEl || !lastEv) return; var r = scEl.getBoundingClientRect(), y = lastEv.clientY, d = y < r.top + 70 ? -Math.ceil((r.top + 70 - y) / 5) : y > r.bottom - 70 ? Math.ceil((y - (r.bottom - 70)) / 5) : 0; if (!d) return; var b0 = scEl.scrollTop; scEl.scrollTop += d; var a = scEl.scrollTop - b0; if (a) { startY -= a; mv(lastEv); } };
     var mv = function (ev) {
-      var dy = ev.clientY - startY; mine.forEach(function (c) { c.style.transform = 'translateY(' + dy + 'px)'; });
+      lastEv = ev; var dy = ev.clientY - startY; mine.forEach(function (c) { c.style.transform = 'translateY(' + dy + 'px)'; });
       var r0 = mine[0].getBoundingClientRect(), r1 = mine[mine.length - 1].getBoundingClientRect(), cy = (r0.top + r1.bottom) / 2;
       for (var k = 0; k < ids.length; k++) {
         var d = ids[k]; if (d === did) continue; var g = grp(d), t = g[0].getBoundingClientRect().top, b = g[g.length - 1].getBoundingClientRect().bottom;
@@ -244,11 +258,11 @@ function mount(el, props) {
       }
     };
     var up = function () {
-      document.removeEventListener('touchmove', nt); h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+      clearInterval(tick); document.removeEventListener('touchmove', nt); h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
       mine.forEach(function (c) { c.style.transform = ''; c.style.position = ''; c.style.zIndex = ''; c.style.background = ''; c.style.boxShadow = ''; c.style.borderRadius = ''; });
       if (ids.join(',') !== orig && window.__reorder) window.__reorder(ids);
     };
-    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+    tick = setInterval(edge, 16); h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
   });
   root.addEventListener('mousedown', function (e) { if (e.target && e.target.closest && e.target.closest('[data-ci]')) e.preventDefault(); });
   root.addEventListener('click', function (e) {
