@@ -169,12 +169,26 @@ function chipCols(labels, minw) { var n = labels.length, mx = labels.reduce(func
 function ddFit() {
   var l = root.querySelector('[data-ddl]'); if (!l) return;
   var sc = l.closest('[style*="overflow-y:auto"]'), btn = l.parentNode.firstElementChild; if (!sc || !btn) return;
-  l.style.top = 'calc(100% + 4px)'; l.style.bottom = ''; l.style.maxHeight = '236px';
-  var sr = sc.getBoundingClientRect(), br = btn.getBoundingClientRect(), top = Math.max(sr.top, 0) + 6, bot = Math.min(sr.bottom, window.innerHeight) - 6;
-  var h = Math.min(l.scrollHeight, 236), below = bot - br.bottom - 4, above = br.top - top - 4;
-  if (below >= h || below >= above) l.style.maxHeight = Math.max(120, Math.min(236, below)) + 'px';
-  else { l.style.top = 'auto'; l.style.bottom = 'calc(100% + 4px)'; l.style.maxHeight = Math.max(120, Math.min(236, above)) + 'px'; }
-  var lr = l.getBoundingClientRect(); if (lr.bottom > bot + 1 || lr.top < top - 1) { try { l.scrollIntoView({ block: 'nearest' }); } catch (er) {} }
+  /* القائمة عائمة فوق كل شيء (fixed) لا داخل حاوية التمرير: لا يقصّها الشريط السفلي ولا يضيّقها ما فوق الزر؛ تنزل إن اتسعت كلها وإلا تأخذ الجهة الأرحب بارتفاع حتى 8 صفوف وعرض يتسع للنافذة (المالك 2026-11-30: «ضيق، غير مريح»: ظهر منها صفّان ونصف) */
+  var br = btn.getBoundingClientRect(), H = window.innerHeight, W = window.innerWidth, want = Math.min(l.scrollHeight, 8 * 44 + 2);
+  var fx = true;
+  if (fx) {
+    var below = H - br.bottom - 14, above = br.top - 14, dn = below >= want || below >= above, room = dn ? below : above, mh = Math.max(132, Math.min(want, room));
+    var wd = Math.min(Math.max(br.width, 240), W - 32), lf = br.left + wd <= W - 16 ? Math.max(16, br.left) : Math.max(16, br.right - wd), rt = W - lf - wd;
+    l.style.position = 'fixed'; l.style.minWidth = '0'; l.style.maxWidth = 'none'; l.style.width = wd + 'px'; l.style.insetInlineEnd = 'auto'; l.style.right = rt + 'px'; l.style.left = 'auto';
+    l.style.maxHeight = mh + 'px'; l.style.zIndex = '60';
+    if (dn) { l.style.top = (br.bottom + 4) + 'px'; l.style.bottom = 'auto'; } else { l.style.bottom = (H - br.top + 4) + 'px'; l.style.top = 'auto'; }
+    /* إن كان فوقها أب بتحويل (حركة النافذة) انزاحت: نقيس ونرجع للحساب الداخلي */
+    var lr0 = l.getBoundingClientRect(); if (Math.abs(lr0.left - lf) > 3 || (dn && Math.abs(lr0.top - (br.bottom + 4)) > 3)) fx = false;
+  }
+  if (!fx) {
+    l.style.position = 'absolute'; l.style.width = ''; l.style.right = ''; l.style.left = ''; l.style.zIndex = '41'; l.style.insetInlineEnd = '0'; l.style.minWidth = '100%'; l.style.maxWidth = 'calc(100vw - 32px)';
+    var sr = sc.getBoundingClientRect(), top = Math.max(sr.top, 0) + 6, bot = Math.min(sr.bottom, H) - 6;
+    l.style.top = 'calc(100% + 4px)'; l.style.bottom = ''; l.style.maxHeight = '236px';
+    var h = Math.min(l.scrollHeight, 236), bl = bot - br.bottom - 4, ab = br.top - top - 4;
+    if (bl >= h || bl >= ab) l.style.maxHeight = Math.max(120, Math.min(236, bl)) + 'px';
+    else { l.style.top = 'auto'; l.style.bottom = 'calc(100% + 4px)'; l.style.maxHeight = Math.max(120, Math.min(236, ab)) + 'px'; }
+  }
   var on = l.querySelector('button[style*="#EAF3EE"]'); if (on) { var ot = on.offsetTop; if (ot + on.offsetHeight > l.clientHeight) l.scrollTop = ot - 4; }
 }
 function fitAll() { [].forEach.call(root.querySelectorAll('textarea.gr'), function (t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }); }
