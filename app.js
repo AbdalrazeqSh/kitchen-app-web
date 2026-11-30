@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.253';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.254';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5181,7 +5181,7 @@ function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتل
   if (D.days.length > 1 && D.days.length <= 14 && D.days.some(function (z) { return z.v > 0; })) blk('bars', [{ k: 'bars', t: D.days }]);
   if (D.ext.length) { var X1 = [{ k: 'sec', t: 'الطبخ الخارجي', c: '#7A4A1E', n: achNum(a.ext) + ' قدر' }]; D.ext.forEach(function (e) { X1.push({ k: 'row', l: e.n, v: achNum(e.pots) + ' قدر', s: pl(e.nd, 'يوم واحد', 'يومان', 'أيام'), hid: 'ent:' + e.id }); });
     if (D.extCost > 0) { X1.push({ k: 'row', l: 'تكلفة الطبخ الخارجي', v: money(D.extCost), tot: 1, br: 'xfin' }); D.ext.forEach(function (e) { if (e.cost > 0) X1.push({ k: 'row', l: e.n, v: money(e.cost), sub: 1, br: 'xfin', hid: 'ent:' + e.id }); }); }
-    if (D.xU.length) { var qt = function (q, u) { return achNum(Math.round(q * 10) / 10) + (u ? ' ' + u : ''); }; X1.push({ k: 'row', l: 'المواد المستهلكة', v: D.xU.map(function (z) { return qt(z.q, z.u); }).join(' · '), tot: 1, br: 'xqty' }); D.xI.forEach(function (z) { X1.push({ k: 'row', l: z.n, v: qt(z.q, z.u), sub: 1, br: 'xqty' }); }); }
+    if (D.xU.length) { var qt = function (q, u) { return achNum(Math.round(q * 10) / 10) + (u ? ' ' + u : ''); }; X1.push({ k: 'row', l: 'المواد المستهلكة', v: '', tot: 1, br: 'xqty' }); D.xI.forEach(function (z) { X1.push({ k: 'row', l: z.n, v: qt(z.q, z.u), sub: 1, br: 'xqty' }); }); }
     blk('ext', X1); }
   /* المتأخرات والمخاطر: كل بند يُخفى وحده (جهة لا أريدها، رصيد، تنبيه) */
   var RK = [{ k: 'sec', t: 'المتأخرات والمخاطر', c: '#B3261E', n: '' }];
