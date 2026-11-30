@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.243';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.244';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4333,47 +4333,152 @@ function finData(ym) {
 }
 function oweInst() { return r2(S.insts.filter(function (i) { return !i.arch; }).reduce(function (a, i) { var d = iniAcct(i).due; return a + (d > 0 ? d : 0); }, 0)); }
 function oweWork() { return r2(activeW().reduce(function (a, w) { var b = wBal(w); return a + (b > 0 ? b : 0); }, 0)); }
-function pgFinSum() {
-  var ym = A.fsm || today().slice(0, 7), D = finData(ym), bl = [], ms = finMonths(), t = D.T;
-  bl.push(B('chips', { scroll: true, items: ms.slice(0, 12).map(function (m) { return X({ label: monthLabel(m), on: ym === m, go: function () { setState({ fsm: m }); } }); }).concat([X({ label: 'الكل', on: ym === 'all', go: function () { setState({ fsm: 'all' }); } })]) }));
-  bl.push(B('kpi', { items: [X({ label: 'وارد', value: moneyT(t.inI), value2: uTxt(t.inU, t.inX), endTone: 'ok', sub: (t.inU || t.inX) ? '' : 'مكافئ بالشيكل' }), X({ label: 'صرف', value: moneyT(t.outI), value2: uTxt(t.outU, t.outX), endTone: 'bad', sub: (t.outU || t.outX) ? '' : 'مكافئ بالشيكل' }), X({ label: 'الفرق (وارد − صرف)', value: moneyT(t.dI), endTone: (t.dI < 0 || t.dU < 0) ? 'bad' : 'ok', value2: t.dU ? usdTxt(t.dU) : '', sub: t.dU ? '' : 'مكافئ بالشيكل' })] }));
-  bl.push(B('rows', { title: 'التغيّر الفعلي في الأرصدة', items: [X({ title: 'الشيكل', end: t.nI < 0 ? sg('out', money(-t.nI)) : sg('in', money(t.nI)), endTone: t.nI < 0 ? 'bad' : 'ok' }), X({ title: 'الدولار', end: t.nU < 0 ? sg('out', usdTxt(-t.nU)) : sg('in', usdTxt(t.nU)), endTone: t.nU < 0 ? 'bad' : 'ok' })] }));
-  bl.push(B('btns', { items: [X({ label: 'مشاركة الملخص (صورة)', icon: 'i-send', on: true, go: function () { shareFin(ym); } })] }));
+/* الملخص المالي (المالك 2026-11-30): كل كتلة تُخفى وتُظهر بالنقر على عنوانها، ولكل كتلة تفصيل (مختصر، تصنيفات، موسّع)، ومكافئ بالشيكل يجعل الرقم البارز شيكلًا واحدًا والعملتين تحته، وبنود بعينها تُخفى من «تخصيص»؛ الشاشة والصورة وPDF والنص المنسوخ كلها من fsBlocks وحدها، والإخفاء لا يغيّر المجاميع */
+var FS_BL = [['kpi', 'الأرقام الرئيسية'], ['net', 'التغيّر في الأرصدة'], ['out', 'الصرف حسب التصنيف'], ['in', 'الوارد حسب المصدر'], ['adj', 'تسويات الجرد'], ['top', 'أكبر المصروفات'], ['due', 'المستحقات الآن']];
+var FS_DL = { out: [['0', 'مختصر'], ['1', 'تصنيفات'], ['2', 'موسّع']], 'in': [['0', 'مختصر'], ['1', 'تصنيفات'], ['2', 'موسّع']], top: [['0', 'مختصر'], ['1', 'أول 8'], ['2', 'أول 20']] };
+function fsOpt() {
+  var s = S.settings.fsOpt || {}, o = {};
+  FS_BL.forEach(function (k) { o[k[0]] = s[k[0]] !== '0'; });
+  o.eq = s.eq === '1'; ['out', 'in', 'top'].forEach(function (k) { o['d' + k] = s['d' + k] || '1'; });
+  return o;
+}
+function fsSet(k, v) { S.settings.fsOpt = S.settings.fsOpt || {}; S.settings.fsOpt[k] = v; save(); }
+function fsHid(k) { return (S.settings.fsHide || {})[k] === '1'; }
+function fsToggleHide(k) { S.settings.fsHide = S.settings.fsHide || {}; S.settings.fsHide[k] = fsHid(k) ? '0' : '1'; save(); render(); }
+function fsNextD(k, o) { var a = FS_DL[k], i = a.map(function (z) { return z[0]; }).indexOf(o['d' + k]); return a[(i + 1) % a.length][0]; }
+function fsDLabel(k, v) { return FS_DL[k].filter(function (z) { return z[0] === v; })[0][1]; }
+/* المبلغ بشكليه: المكافئ مفعّل وللمبلغ دولار وسعر الصرف معلوم ← رقم الشيكل المكافئ بارزًا والعملتان تحته؛ وإلا الشيكل ثم الدولار كما كان */
+function fsAmt(o, ils, usd, rnd) { /* rnd: إجماليات الكتل أعداد صحيحة (ظ106) */
+  var rt = lastRate(), m = rnd ? moneyT : money, u = rnd ? function (n) { return usdTxt(Math.round(n)); } : usdTxt;
+  if (o.eq && usd && rt > 0) return { v: m(r2(ils + usd * rt)), s: (ils ? m(ils) + ' + ' : '') + u(usd) };
+  return { v: ils ? m(ils) : u(usd), s: ils && usd ? u(usd) : '' };
+}
+function fsCatKids(D, c, o) { /* بنود الفئة: أكبر 4 بيانات وبعدها «أخرى» فيتطابق مجموع الأبناء مع الأب */
+  var g = {}, rt = lastRate() || 1;
+  D.ms.forEach(function (m) { if (catOf(m) !== c.c || m.dir !== c.dir) return; var k = String(m.note || 'بلا بيان').replace(/\s+/g, ' ').split(' — ')[0].trim(); var z = g[k] = g[k] || { k: k, n: 0, ils: 0, usd: 0 }; z.n++; z.ils = r2(z.ils + ilsOf(m)); z.usd = r2(z.usd + usdOnly(m)); });
+  var a = Object.keys(g).map(function (k) { return g[k]; }).sort(function (x, y) { return (y.ils + y.usd * rt) - (x.ils + x.usd * rt); });
+  if (a.length < 2) return [];
+  var top = a.slice(0, 4), rest = a.slice(4);
+  if (rest.length) top.push({ k: 'أخرى (' + rest.length + ')', n: rest.reduce(function (s, z) { return s + z.n; }, 0), ils: r2(rest.reduce(function (s, z) { return s + z.ils; }, 0)), usd: r2(rest.reduce(function (s, z) { return s + z.usd; }, 0)) });
+  return top.map(function (z) { var a2 = fsAmt(o, z.ils, z.usd); return { k: 'row', kid: true, l: z.k, s: pl(z.n, 'حركة واحدة', 'حركتان', 'حركات'), v: a2.v, v2: a2.s, dir: c.dir, tone: c.dir === 'in' ? 'ok' : 'bad' }; });
+}
+function fsBlocks(ym, o) {
+  var D = finData(ym), t = D.T, rt = lastRate(), bl = [];
   var CI = { pay: 'i-users', kb: 'i-truck', buy: 'i-box', move: 'i-truck', rent: 'i-home', misc: 'i-list', sales: 'i-wallet', inst: 'i-shield', oth: 'i-plus', adj: 'i-check' };
-  var shareBase = function (dir) { return D.cats.filter(function (c) { return c.dir === dir && c.c !== 'adj'; }).reduce(function (a, c) { return a + c.ils; }, 0); }, bOut = shareBase('out'), bIn = shareBase('in');
-  /* الدلالة اللونية: الوارد أخضر والصرف أحمر؛ والأيقونة تميّز التصنيف، والنسبة من مجموع جهتها */
-  var rowOf = function (c) { var bs = c.dir === 'in' ? bIn : bOut, pc = bs > 0 && c.ils ? Math.round(c.ils / bs * 100) : 0; return X({ icon: CI[c.c] || (c.dir === 'in' ? 'i-plus' : 'i-minus'), icTone: c.c === 'adj' ? 'info' : c.dir === 'in' ? 'ok' : 'bad', title: catName(c.c), sub: pl(c.n, 'حركة واحدة', 'حركتان', 'حركات') + (pc ? ' · ' + pc + '%' : ''), endTone: c.c === 'adj' ? '' : c.dir === 'in' ? 'ok' : 'bad', end: sg(c.dir, c.ils ? money(c.ils) : usdTxt(c.usd)), endSub: c.ils && c.usd ? usdTxt(c.usd) : '', chev: true, go: function () { openSh({ t: 'fcat', ym: ym, c: c.c, dir: c.dir }); } }); };
-  var outs = D.cats.filter(function (c) { return c.dir === 'out' && c.c !== 'adj'; }).sort(function (a, b) { return b.ils - a.ils; }), ins = D.cats.filter(function (c) { return c.dir === 'in' && c.c !== 'adj'; }).sort(function (a, b) { return b.ils - a.ils; }), adj = D.cats.filter(function (c) { return c.c === 'adj'; });
-  bl.push(B('rows', { title: 'الصرف حسب التصنيف', items: outs.map(rowOf), empty: 'لا صرف في هذه الفترة' }));
-  bl.push(B('rows', { title: 'الوارد حسب المصدر', items: ins.map(rowOf), empty: 'لا وارد في هذه الفترة' }));
-  if (adj.length) bl.push(B('rows', { title: 'تسويات الجرد', items: adj.map(rowOf) }));
-  bl.push(B('rows', { title: 'أكبر المصروفات', items: D.parties.slice(0, 8).map(function (p) { return X({ title: p.k, sub: pl(p.v.n, 'حركة واحدة', 'حركتان', 'حركات'), end: sg('out', p.v.ils ? money(p.v.ils) : usdTxt(p.v.usd)), endTone: 'bad' }); }), empty: 'لا صرف' }));
-  bl.push(B('rows', { title: 'المستحقات الآن', items: [X({ icon: 'i-truck', icTone: 'info', title: 'مستحق لك من الجهات', sub: 'بحسب كشوف الحساب', end: money(oweInst()), chev: true, go: kGo({ t: 'kOweI' }) }), X({ icon: 'i-users', icTone: 'warn', title: 'عليك للعمال', sub: 'أرصدة العمال المستحقة', end: money(oweWork()), chev: true, go: kGo({ t: 'kOweW' }) })] }));
-  bl.push(B('note', { tone: 'info', icon: 'i-shield', text: 'التحويلات بين الأرصدة لا تُحسب واردًا ولا صرفًا.' }));
+  var eqv = function (ils, usd) { return r2(ils + usd * (rt || 0)); };
+  var useEq = o.eq && rt > 0;
+  /* الأرقام الرئيسية */
+  var ur = function (n) { return n ? usdTxt(Math.round(n)) : ''; }, kv = function (ils, usd, ux) { return useEq ? { v: moneyT(eqv(ils, usd)), v2: ur(usd) } : { v: moneyT(ils), v2: (ux ? 'منه ' + ur(ux) : '') + (ux && usd ? ' + ' : '') + ur(usd) }; };
+  var ki = kv(t.inI, t.inU, t.inX), ko = kv(t.outI, t.outU, t.outX), kd = useEq ? { v: moneyT(eqv(t.dI, t.dU)), v2: ur(t.dU) } : { v: moneyT(t.dI), v2: ur(t.dU) };
+  var dBad = useEq ? eqv(t.dI, t.dU) < 0 : (t.dI < 0 || t.dU < 0);
+  bl.push({ k: 'kpi', t: 'الأرقام الرئيسية', n: '', rows: [{ k: 'kpi', t: [['وارد', ki.v, ki.v2, 'ok', (t.inU || t.inX || useEq) ? '' : 'مكافئ بالشيكل'], ['صرف', ko.v, ko.v2, 'bad', (t.outU || t.outX || useEq) ? '' : 'مكافئ بالشيكل'], ['الفرق (وارد − صرف)', kd.v, kd.v2, dBad ? 'bad' : 'ok', (t.dU || useEq) ? '' : 'مكافئ بالشيكل']] }] });
+  /* التغيّر الفعلي في الأرصدة */
+  var nr = [{ k: 'row', l: 'الشيكل', v: t.nI < 0 ? sg('out', money(-t.nI)) : sg('in', money(t.nI)), tone: t.nI < 0 ? 'bad' : 'ok' }, { k: 'row', l: 'الدولار', v: t.nU < 0 ? sg('out', usdTxt(-t.nU)) : sg('in', usdTxt(t.nU)), tone: t.nU < 0 ? 'bad' : 'ok' }];
+  if (useEq && t.nU) { var ne = eqv(t.nI, t.nU); nr.push({ k: 'row', l: 'المجموع بالشيكل', v: ne < 0 ? sg('out', money(-ne)) : sg('in', money(ne)), tone: ne < 0 ? 'bad' : 'ok', tot: true }); }
+  bl.push({ k: 'net', t: 'التغيّر في الأرصدة', n: '', rows: nr });
+  /* الصرف والوارد بالتصنيف */
+  var sum = function (dir) { var a = D.cats.filter(function (c) { return c.dir === dir && c.c !== 'adj'; }); return { ils: r2(a.reduce(function (s, c) { return s + c.ils; }, 0)), usd: r2(a.reduce(function (s, c) { return s + c.usd; }, 0)) }; };
+  var cat = function (dir, key, ttl) {
+    var cs = D.cats.filter(function (c) { return c.dir === dir && c.c !== 'adj'; }).sort(function (a, b) { return (b.ils + b.usd * (rt || 1)) - (a.ils + a.usd * (rt || 1)); }), tt = sum(dir), base = tt.ils, d = o['d' + key], rows = [];
+    if (d !== '0') cs.forEach(function (c) {
+      var pc = base > 0 && c.ils ? Math.round(c.ils / base * 100) : 0, a = fsAmt(o, c.ils, c.usd), kids = d === '2' ? fsCatKids(D, c, o) : [];
+      rows.push({ k: 'row', par: kids.length > 0, hid: 'c:' + dir + ':' + c.c, ic: CI[c.c] || (dir === 'in' ? 'i-plus' : 'i-minus'), icT: dir === 'in' ? 'ok' : 'bad', l: catName(c.c), s: pl(c.n, 'حركة واحدة', 'حركتان', 'حركات') + (pc ? ' · ' + pc + '%' : ''), v: a.v, v2: a.s, dir: dir, tone: dir === 'in' ? 'ok' : 'bad', go: { t: 'fcat', ym: ym, c: c.c, dir: dir } });
+      kids.forEach(function (kd2, i) { kd2.hidOf = 'c:' + dir + ':' + c.c; rows.push(kd2); });
+    });
+    var ta = fsAmt(o, tt.ils, tt.usd, true);
+    bl.push({ k: key, t: ttl, n: cs.length ? sg(dir, ta.v) : '', nTone: dir === 'in' ? 'ok' : 'bad', empty: cs.length ? '' : (dir === 'in' ? 'لا وارد في هذه الفترة' : 'لا صرف في هذه الفترة'), rows: rows });
+  };
+  cat('out', 'out', 'الصرف حسب التصنيف'); cat('in', 'in', 'الوارد حسب المصدر');
+  var adj = D.cats.filter(function (c) { return c.c === 'adj'; });
+  if (adj.length) bl.push({ k: 'adj', t: 'تسويات الجرد', n: '', rows: adj.map(function (c) { var a = fsAmt(o, c.ils, c.usd); return { k: 'row', hid: 'c:' + c.dir + ':adj', ic: 'i-check', icT: 'info', l: catName(c.c), s: pl(c.n, 'حركة واحدة', 'حركتان', 'حركات'), v: sg(c.dir, a.v), v2: a.s, dir: c.dir, go: { t: 'fcat', ym: ym, c: c.c, dir: c.dir } }; }) });
+  /* أكبر المصروفات */
+  var nTop = o.dtop === '2' ? 20 : o.dtop === '1' ? 8 : 0;
+  bl.push({ k: 'top', t: 'أكبر المصروفات', n: '', empty: D.parties.length ? '' : 'لا صرف', rows: D.parties.slice(0, nTop).map(function (p) { var a = fsAmt(o, p.v.ils, p.v.usd); return { k: 'row', hid: 'p:' + p.k, l: p.k, s: pl(p.v.n, 'حركة واحدة', 'حركتان', 'حركات'), v: sg('out', a.v), v2: a.s, dir: 'out', tone: 'bad' }; }) });
+  /* المستحقات الآن */
+  bl.push({ k: 'due', t: 'المستحقات الآن', n: '', rows: [{ k: 'row', hid: 'd:inst', ic: 'i-truck', icT: 'info', l: 'مستحق لك من الجهات', s: 'بحسب كشوف الحساب', v: money(oweInst()), go: { t: 'kOweI' } }, { k: 'row', hid: 'd:work', ic: 'i-users', icT: 'warn', l: 'عليك للعمال', s: 'أرصدة العمال المستحقة', v: money(oweWork()), go: { t: 'kOweW' } }] });
   return bl;
 }
-function finCanvas(ym) {
-  var D = finData(ym), t = D.T, W = 840, PAD = 36, F = "'IBM Plex Sans Arabic', sans-serif", RH = 56, L = [];
-  var addC = function (title, arr) { if (!arr.length) return; L.push([title, '', '', 1]); arr.forEach(function (c) { L.push([catName(c.c), pl(c.n, 'حركة واحدة', 'حركتان', 'حركات'), c.ils ? money(c.ils) : usdTxt(c.usd), 0]); }); };
-  addC('الصرف حسب التصنيف', D.cats.filter(function (c) { return c.dir === 'out' && c.c !== 'adj'; }).sort(function (a, b) { return b.ils - a.ils; }));
-  addC('الوارد حسب المصدر', D.cats.filter(function (c) { return c.dir === 'in' && c.c !== 'adj'; }).sort(function (a, b) { return b.ils - a.ils; }));
-  if (D.parties.length) { L.push(['أكبر المصروفات', '', '', 1]); D.parties.slice(0, 6).forEach(function (p) { L.push([p.k, pl(p.v.n, 'حركة واحدة', 'حركتان', 'حركات'), p.v.ils ? money(p.v.ils) : usdTxt(p.v.usd), 0]); }); }
-  var hdr = 130, H = hdr + 110 + L.length * RH + 70, c = document.createElement('canvas'); c.width = W; c.height = H;
+/* المحتوى المصدَّر: الكتل الظاهرة وبنودها الظاهرة فقط؛ الكتلة بلا أسطر وبلا إجمالي تسقط */
+function fsRows(ym, o) {
+  var out = [];
+  fsBlocks(ym, o).forEach(function (b) {
+    if (!o[b.k]) return;
+    var rs = b.rows.filter(function (r) { return !(r.hid && fsHid(r.hid)) && !(r.hidOf && fsHid(r.hidOf)); });
+    if (!rs.length && !b.n) return;
+    out.push({ k: 'sec', t: b.t, n: b.n || '', tone: b.nTone }); out = out.concat(rs);
+  });
+  return out;
+}
+function fsText(ym, o) {
+  var L = ['الملخص المالي · ' + (ym === 'all' ? 'كل الأشهر' : monthLabel(ym)), ''];
+  fsRows(ym, o).forEach(function (r) {
+    if (r.k === 'sec') { L.push(''); L.push(r.t + (r.n ? ' · ' + r.n : '')); }
+    else if (r.k === 'kpi') r.t.forEach(function (z) { L.push(z[0] + ': ' + z[1] + (z[2] ? ' (' + z[2] + ')' : '')); });
+    else L.push((r.kid ? '   ' : '') + r.l + ': ' + r.v + (r.v2 ? ' (' + r.v2 + ')' : ''));
+  });
+  return L.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+function pgFinSum() {
+  var ym = A.fsm || today().slice(0, 7), o = fsOpt(), ms = finMonths(), bl = [], ed = !!A.fsEdit, D0 = finData(ym), t = D0.T;
+  bl.push(B('chips', { scroll: true, items: ms.slice(0, 12).map(function (m) { return X({ label: monthLabel(m), on: ym === m, go: function () { setState({ fsm: m }); } }); }).concat([X({ label: 'الكل', on: ym === 'all', go: function () { setState({ fsm: 'all' }); } })]) }));
+  bl.push(B('acts', { items: [X({ title: 'مشاركة', icon: 'i-send', go: function () { shareFin(ym); } }), X({ title: ed ? 'تم' : 'تخصيص', icon: ed ? 'i-check' : 'i-pencil', go: function () { setState({ fsEdit: !ed }); } })] }));
+  if (ed) bl.push(B('note', { tone: 'info', icon: 'i-pencil', text: 'اضغط بندًا لإخفائه أو إظهاره' }));
+  var items = [], flush = function () { if (items.length) bl.push(B('rows', { all: true, items: items })); items = []; };
+  var flip = function (k) { return function () { fsSet(k, o[k] ? '0' : '1'); render(); }; };
+  var ctl = function (title, end, go) { items.push(X({ title: title, end: end, endTone: 'ok', mini: true, go: go })); };
+  var hasU = t.inU || t.outU || t.nU || t.inX || t.outX;
+  fsBlocks(ym, o).forEach(function (b) {
+    var on = o[b.k];
+    flush(); items.push(X({ sect: true, title: b.t, end: on ? b.n : 'مخفي', endTone: on ? b.nTone : undefined, icon: on ? 'i-check' : 'i-x', icTone: on ? 'ok' : 'mute', go: flip(b.k) }));
+    if (!on) { flush(); return; }
+    if (b.k === 'kpi') {
+      flush(); for (var j = 0; j < b.rows[0].t.length; j += 2) bl.push(B('kpi', { items: b.rows[0].t.slice(j, j + 2).map(function (z) { return X({ label: z[0], value: z[1], value2: z[2], endTone: z[3], sub: z[4] }); }) }));
+      if (hasU) ctl('المكافئ بالشيكل', o.eq ? 'مفعّل' : 'مطفأ', function () { fsSet('eq', o.eq ? '0' : '1'); render(); });
+      var same = o.dout === o.din && o.dtop === o.dout;
+      ctl('تفصيل الكل', same ? fsDLabel('out', o.dout) : 'مختلط', function () { var nx = same ? fsNextD('out', o) : '1'; ['out', 'in', 'top'].forEach(function (k) { fsSet('d' + k, nx); }); render(); });
+      return;
+    }
+    if (b.empty && !b.rows.length) items.push(X({ title: b.empty, mini: true }));
+    b.rows.forEach(function (r) {
+      var hk = r.hid || r.hidOf, hh = hk && fsHid(hk);
+      if (hh && !ed) return;
+      if (ed && r.hid) { items.push(X({ title: r.l, sub: r.s || '', end: hh ? 'مخفي' : r.v, endTone: hh ? undefined : wrTone(r.tone), icon: hh ? 'i-x' : 'i-check', icTone: hh ? 'mute' : 'ok', go: function () { fsToggleHide(r.hid); } })); return; }
+      if (ed && r.kid) return;
+      var x = { title: r.l, sub: r.s || '', end: r.v, endSub: r.v2 || '', endTone: wrTone(r.tone), total: !!r.tot };
+      if (r.ic) { x.icon = r.ic; x.icTone = r.icT; }
+      if (r.par) x.par = true; if (r.kid) x.kid = true;
+      if (r.go) { x.chev = true; x.go = function () { openSh(r.go); }; }
+      items.push(X(x));
+    });
+    if (FS_DL[b.k] && !(ed)) ctl('التفصيل', fsDLabel(b.k, o['d' + b.k]), function () { fsSet('d' + b.k, fsNextD(b.k, o)); render(); });
+  });
+  flush();
+  return bl;
+}
+function finCanvas(ym, o) {
+  o = o || fsOpt();
+  var R = fsRows(ym, o), W = 840, PAD = 36, F = "'IBM Plex Sans Arabic', sans-serif", hdr = 130, brk = [];
+  var hOf = function (r) { return r.k === 'sec' ? 56 : r.k === 'kpi' ? 120 : r.kid ? 44 : r.v2 ? 72 : 56; };
+  var H = hdr + 20 + R.reduce(function (a, r) { return a + hOf(r); }, 0) + 70, c = document.createElement('canvas'); c.width = W; c.height = H;
   var x = c.getContext('2d'); x.direction = 'rtl'; x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H); x.fillStyle = '#14563A'; x.fillRect(0, 0, W, hdr);
   x.fillStyle = '#FFFFFF'; x.textAlign = 'right'; x.font = '700 40px ' + F; x.fillText('الملخص المالي', W - PAD, 62); x.font = '500 25px ' + F; x.fillText(ym === 'all' ? 'كل الأشهر' : monthLabel(ym), W - PAD, 104);
-  var y = hdr + 30, cols = [['وارد', money(t.inI) + (t.inU ? '  ' + usdTxt(t.inU) : ''), '#14563A'], ['صرف', money(t.outI) + (t.outU ? '  ' + usdTxt(t.outU) : ''), '#B3261E'], ['الفرق', money(t.dI) + (t.dU ? '  ' + usdTxt(t.dU) : ''), (t.dI < 0 || t.dU < 0) ? '#B3261E' : '#14563A']];
-  cols.forEach(function (k, i) { var cx = W - PAD - 130 - i * 270; x.textAlign = 'center'; x.fillStyle = '#5B6660'; x.font = '500 22px ' + F; x.fillText(k[0], cx, y + 24); x.fillStyle = k[2]; x.font = '700 32px ' + F; x.fillText(k[1], cx, y + 66); });
-  y += 90;
-  L.forEach(function (r, k) {
-    if (r[3]) { x.fillStyle = '#EEF0EC'; x.fillRect(0, y, W, RH); x.fillStyle = '#14563A'; x.textAlign = 'right'; x.font = '700 26px ' + F; x.fillText(r[0], W - PAD, y + 37); y += RH; return; }
-    x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '600 26px ' + F; x.fillText(r[0], W - PAD, y + 37);
-    x.textAlign = 'center'; x.fillStyle = '#5B6660'; x.font = '500 21px ' + F; x.fillText(r[1], W * 0.45, y + 37);
-    x.textAlign = 'left'; x.fillStyle = '#1B2421'; x.font = '700 26px ' + F; x.fillText(r[2], PAD, y + 37); y += RH;
+  var TC = { ok: '#14563A', bad: '#B3261E', warn: '#8A5A00' }, y = hdr + 20;
+  R.forEach(function (r) {
+    var h = hOf(r);
+    if (r.k === 'sec') { brk.push(y); x.fillStyle = '#EEF0EC'; x.fillRect(0, y, W, h); x.fillStyle = '#14563A'; x.textAlign = 'right'; x.font = '700 26px ' + F; x.fillText(r.t, W - PAD, y + 37); if (r.n) { x.textAlign = 'left'; x.fillStyle = TC[r.tone] || '#1B2421'; x.font = '700 26px ' + F; x.fillText(r.n, PAD, y + 37); } y += h; return; }
+    if (r.k === 'kpi') { r.t.forEach(function (z, i) { var cx = W - PAD - 130 - i * 270; x.textAlign = 'center'; x.fillStyle = '#5B6660'; x.font = '500 22px ' + F; x.fillText(z[0], cx, y + 30); x.fillStyle = TC[z[3]] || '#1B2421'; x.font = '700 34px ' + F; x.fillText(z[1], cx, y + 72); if (z[2]) { x.fillStyle = '#5B6660'; x.font = '500 21px ' + F; x.fillText(z[2], cx, y + 104); } }); y += h; return; }
+    var kid = !!r.kid;
+    x.fillStyle = kid ? '#5B6660' : '#1B2421'; x.textAlign = 'right'; x.font = (kid ? '400 22px ' : '600 26px ') + F; x.fillText(r.l, W - PAD - (kid ? 28 : 0), y + (kid ? 30 : 37));
+    if (r.s && !kid) { x.textAlign = 'center'; x.fillStyle = '#5B6660'; x.font = '500 21px ' + F; x.fillText(r.s, W * 0.45, y + 37); }
+    x.textAlign = 'left'; x.fillStyle = TC[r.tone] || '#1B2421'; x.font = (kid ? '400 22px ' : '700 26px ') + F; x.fillText(r.v, PAD, y + (kid ? 30 : 37));
+    if (r.v2) { x.fillStyle = '#8A948E'; x.font = '500 19px ' + F; x.fillText(r.v2, PAD, y + (kid ? 30 : 37) + 26); }
+    y += h;
   });
   x.fillStyle = '#8A948E'; x.textAlign = 'center'; x.font = '500 20px ' + F; x.fillText('مطبخ عهد', W / 2, H - 22);
+  brk.push(H - 70); c.brk = brk;
   return c;
 }
-function shareFin(ym) { imgPreview(function () { return finCanvas(ym); }, fnName(['ملخص-مالي', ym], 'png'), 'الملخص المالي'); }
+function shareFin(ym) { var o = fsOpt(); imgPreview(function () { return finCanvas(ym, o); }, fnName(['ملخص-مالي', ym], 'png'), 'الملخص المالي', fsText(ym, o), true); }
 
 /* ---------- تعديل الحركة وجرد الصندوق ---------- */
 function mLocked(m) { return !!(m.x || m.pair || (m.w && m.wl)); }
@@ -7344,7 +7449,7 @@ load().then(function () { runMigrations(); return mergeHistory(); }).then(mergeM
   window.__BOOTED = true; try { localStorage.removeItem('kitchen_upd_try'); } catch (e) {} // اكتمل البدء: الحزمة المحدَّثة سليمة
   setTimeout(function () { checkUpdate(); }, 4000);
 }).catch(function (er) { if (window.__UPD && !window.__BOOTED) { try { var u = JSON.parse(localStorage.getItem('kitchen_upd') || 'null'); if (u) localStorage.setItem('kitchen_upd_bad', u.ver); localStorage.removeItem('kitchen_upd'); localStorage.removeItem('kitchen_upd_try'); } catch (e2) {} location.reload(); return; } $('app').textContent = 'تعذّر تحميل البيانات: ' + er.message; });
-window.__kitchen = { wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
+window.__kitchen = { fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
 
 /* ===== 06u-update.js ===== */
 /* ---------- التحديث الصامت للواجهة ----------
