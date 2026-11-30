@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.247';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.248';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4849,7 +4849,7 @@ function ownText(D, o) {
 /* لوحة الكشف: ترويسة، ثم الجداول الظاهرة؛ كل جدول عناوين أعمدة مرة واحدة، أعمدة الأرقام ضيقة بعرض أربع إلى خمس خانات وتتمركز، والبيان والملاحظة يأخذان الباقي ويلتفان؛ رأس جدول الحركات يتكرر في كل صفحة طباعة */
 function ownCanvas(D, o) {
   o = o || ownOpts();
-  var FS = { s: 16, m: 18, l: 21 }[o.sz] || 16, K = FS / 21, kk = function (n) { return Math.round(n * K); }, W = 900, PAD = 28, IN = W - 2 * PAD, F = "'IBM Plex Sans Arabic', sans-serif", hdr = 150;
+  var FS = { s: 16, m: 18, l: 21 }[o.sz] || 16, K = FS / 21, kk = function (n) { return Math.round(n * K); }, MF = Math.round(FS * 0.76), W = 900, PAD = 28, IN = W - 2 * PAD, F = "'IBM Plex Sans Arabic', sans-serif", hdr = 150;
   var mx = document.createElement('canvas').getContext('2d'); mx.font = '500 ' + FS + 'px ' + F;
   var wrap = function (t, w, ctx) { t = String(t || ''); if (!t) return ['']; var ws = t.split(' '), ls = [], cur = ''; ws.forEach(function (wd) { var tt = cur ? cur + ' ' + wd : wd; if (ctx.measureText(tt).width <= w || !cur) cur = tt; else { ls.push(cur); cur = wd; } }); ls.push(cur); return ls.slice(0, 3); };
   var NW = { 'in': kk(106), out: kk(106), date: kk(60), acc: kk(100), rb: kk(108) };
@@ -4884,7 +4884,7 @@ function ownCanvas(D, o) {
   /* قياس الارتفاعات */
   var rh = function (r) {
     if (r.k !== 'row') return r.k === 'hdr' ? kk(44) : r.k === 'bar' ? kk(56) : r.k === 'tot' ? ((ownMaxLines(r)) > 1 ? kk(82) : kk(52)) : r.k === 'gap' ? kk(26) : kk(50);
-    var n = 1; r.cols.forEach(function (cl) { if (!NW[cl.k] && (cl.k === 'note' || cl.k === 'memo' || cl.k === 'n' || cl.k === 'acc')) { mx.font = (cl.k === 'memo' ? '400 ' + (FS - 2) + 'px ' : '500 ' + FS + 'px ') + F; n = Math.max(n, wrap(r.c[cl.k], cl.w, mx).length); } }); r.nl = n; return kk(18) + n * kk(28);
+    var n = 1; r.cols.forEach(function (cl) { if (!NW[cl.k] && (cl.k === 'note' || cl.k === 'memo' || cl.k === 'n' || cl.k === 'acc')) { mx.font = (cl.k === 'memo' ? '400 ' + MF + 'px ' : '500 ' + FS + 'px ') + F; n = Math.max(n, wrap(r.c[cl.k], cl.w, mx).length); } }); r.nl = n; return kk(18) + n * kk(28);
   };
   var H = hdr + 20, i; for (i = 0; i < T.length; i++) { T[i].h = rh(T[i]); H += T[i].h; } H += 64;
   var c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -4900,9 +4900,9 @@ function ownCanvas(D, o) {
       var tx = cells[cl.k]; if (tx == null || tx === '') return; var p = pos[cl.k], ctr = cl.al === 'c', col = CO[(tn && tn[cl.k]) || ''] || CO[''];
       var lines = typeof tx === 'string' ? [tx] : tx; /* قيم مركّبة (شيكل ودولار) أسطر */
       x.fillStyle = col; x.textAlign = ctr ? 'center' : 'right';
-      var memo = cl.k === 'memo'; x.font = (tot ? '700 ' : memo ? '400 ' : '500 ') + (memo ? (FS - 2) + 'px ' : FS + 'px ') + F;
+      var memo = cl.k === 'memo'; x.font = (tot ? '700 ' : memo ? '400 ' : '500 ') + (memo ? MF + 'px ' : FS + 'px ') + F;
       if (!ctr && !NW[cl.k]) lines = wrap(tx, cl.w, x); else if (typeof tx === 'string') lines = [tx];
-      lines.forEach(function (ln, li) { x.fillText(ln, ctr ? (p.l + p.r) / 2 : p.r, y + kk(33) + li * kk(28)); });
+      lines.forEach(function (ln, li) { x.fillText(ln, ctr ? (p.l + p.r) / 2 : p.r, y + kk(33) + li * (memo ? Math.round(MF * 1.35) : kk(28))); });
     });
   };
   var lx = function (cols) { var tw = cols.reduce(function (a, c) { return a + c.w + 10; }, 0); return tw < IN - 40 ? Math.max(0, W - PAD - tw - 10) : 0; };
