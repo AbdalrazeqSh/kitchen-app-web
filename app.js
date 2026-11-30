@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.256';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.257';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4369,14 +4369,14 @@ function dayOk() { var d = dateNear(fv('dtxt')); return !!d && d <= today(); }
 /* ---------- الملخص الشهري ---------- */
 function finMonths() { var o = {}; o[today().slice(0, 7)] = 1; fmOn().forEach(function (m) { o[m.date.slice(0, 7)] = 1; }); return Object.keys(o).sort().reverse(); }
 function finData(ym) {
-  var ms = fmOn().filter(function (m) { return ym === 'all' || m.date.slice(0, 7) === ym; }), cats = {}, parties = {}, T = { inI: 0, outI: 0, inU: 0, outU: 0, inX: 0, outX: 0, adjI: 0, xI: 0, nI: 0, nU: 0 };
+  var ms = fmOn().filter(function (m) { return ym === 'all' || m.date.slice(0, 7) === ym; }), cats = {}, parties = {}, T = { inI: 0, outI: 0, inU: 0, outU: 0, inX: 0, outX: 0, inXI: 0, outXI: 0, adjI: 0, xI: 0, nI: 0, nU: 0 };
   ms.forEach(function (m) {
     var c = catOf(m), i = ilsOf(m), u = usdOnly(m);
     if (c === 'xfer') { var sx = m.dir === 'in' ? 1 : -1; if (m.cur === 'ils') T.nI = r2(T.nI + sx * m.amt); else T.nU = r2(T.nU + sx * m.amt); return; }
     var k = (m.dir === 'in' ? 'i_' : 'o_') + c; cats[k] = cats[k] || { c: c, dir: m.dir, n: 0, ils: 0, usd: 0 }; cats[k].n++; cats[k].ils = r2(cats[k].ils + i); cats[k].usd = r2(cats[k].usd + u);
     if (c !== 'adj') { var sg = m.dir === 'in' ? 1 : -1; if (m.cur === 'ils') T.nI = r2(T.nI + sg * m.amt); else T.nU = r2(T.nU + sg * m.amt); }
     if (c === 'adj') { T.adjI = r2(T.adjI + (m.dir === 'in' ? i : -i)); return; }
-    if (m.dir === 'in') { T.inI = r2(T.inI + i); T.inU = r2(T.inU + u); T.inX = r2(T.inX + usdIn(m)); } else { T.outI = r2(T.outI + i); T.outU = r2(T.outU + u); T.outX = r2(T.outX + usdIn(m));
+    if (m.dir === 'in') { T.inI = r2(T.inI + i); T.inU = r2(T.inU + u); T.inX = r2(T.inX + usdIn(m)); if (usdIn(m)) T.inXI = r2(T.inXI + i); } else { T.outI = r2(T.outI + i); T.outU = r2(T.outU + u); T.outX = r2(T.outX + usdIn(m)); if (usdIn(m)) T.outXI = r2(T.outXI + i);
       var pk = String(m.note || 'بلا بيان').replace(/\s+/g, ' ').split(' — ')[0].trim(); parties[pk] = parties[pk] || { n: 0, ils: 0, usd: 0 }; parties[pk].n++; parties[pk].ils = r2(parties[pk].ils + i); parties[pk].usd = r2(parties[pk].usd + u); }
   });
   /* شراء العمال للمطبخ من مالهم: يظهر بنده في الصرف بقدر ما دُفع فعلًا لهم، ويُقتطع من «رواتب وعمال» فلا يتضاعف ولا يمسّ المجموع ولا الأرصدة */
@@ -4423,10 +4423,13 @@ function fsBlocks(ym, o) {
   var eqv = function (ils, usd) { return r2(ils + usd * (rt || 0)); };
   var useEq = o.eq && rt > 0;
   /* الأرقام الرئيسية */
-  var ur = function (n) { return n ? usdTxt(Math.round(n)) : ''; }, kv = function (ils, usd, ux) { return useEq ? { v: moneyT(eqv(ils, usd)), v2: ur(usd) } : { v: moneyT(ils), v2: (ux ? 'منه ' + ur(ux) : '') + (ux && usd ? ' + ' : '') + ur(usd) }; };
-  var ki = kv(t.inI, t.inU, t.inX), ko = kv(t.outI, t.outU, t.outX), kd = useEq ? { v: moneyT(eqv(t.dI, t.dU)), v2: ur(t.dU) } : { v: moneyT(t.dI), v2: ur(t.dU) };
-  var dBad = useEq ? eqv(t.dI, t.dU) < 0 : (t.dI < 0 || t.dU < 0);
-  bl.push({ k: 'kpi', t: 'الأرقام الرئيسية', n: '', rows: [{ k: 'kpi', t: [['وارد', ki.v, ki.v2, 'ok', (t.inU || t.inX || useEq) ? '' : 'مكافئ بالشيكل'], ['صرف', ko.v, ko.v2, 'bad', (t.outU || t.outX || useEq) ? '' : 'مكافئ بالشيكل'], ['الفرق (وارد − صرف)', kd.v, kd.v2, dBad ? 'bad' : 'ok', (t.dU || useEq) ? '' : 'مكافئ بالشيكل']] }] });
+  var ur = function (n) { return n ? usdTxt(Math.round(n)) : ''; };
+  /* بالمكافئ: كل الدولار (ما له شيكل وما بلا) بآخر سعر لا بسعر كل حركة، فيطابق الفرق «المجموع بالشيكل» في التغيّر في الأرصدة؛ والدولار تحته إرشاد بقيمته الفعلية (ظ124) */
+  var kv = function (ils, usd, ux, xi) { return useEq ? { v: moneyT(r2(ils - xi + (usd + ux) * rt)), v2: ur(usd + ux) } : { v: moneyT(ils), v2: (ux ? 'منه ' + ur(ux) : '') + (ux && usd ? ' + ' : '') + ur(usd) }; };
+  var ki = kv(t.inI, t.inU, t.inX, t.inXI), ko = kv(t.outI, t.outU, t.outX, t.outXI);
+  var mixed = !useEq && t.dI * t.dU < 0, kd = useEq ? { v: moneyT(eqv(t.nI, t.nU)), v2: ur(t.nU) } : { v: moneyT(t.dI), v2: (mixed && t.dU > 0 ? sg('in', ur(t.dU)) : ur(t.dU)) };
+  var dBad = useEq ? eqv(t.nI, t.nU) < 0 : (t.dI < 0 || t.dU < 0), dTone = (mixed || (useEq && t.nU && (eqv(t.nI, t.nU) < 0) !== (t.nU < 0))) ? '' : dBad ? 'bad' : 'ok'; /* إشارتا الشيكل والدولار مختلفتان: بلا لون اتجاه واحد يُخطئ إحداهما */
+  bl.push({ k: 'kpi', t: 'الأرقام الرئيسية', n: '', rows: [{ k: 'kpi', t: [['وارد', ki.v, ki.v2, 'ok', (t.inU || t.inX || useEq) ? '' : 'مكافئ بالشيكل'], ['صرف', ko.v, ko.v2, 'bad', (t.outU || t.outX || useEq) ? '' : 'مكافئ بالشيكل'], ['الفرق (وارد − صرف)', kd.v, kd.v2, dTone, (t.dU || useEq) ? '' : 'مكافئ بالشيكل']] }] });
   /* التغيّر الفعلي في الأرصدة */
   var nr = [{ k: 'row', l: 'الشيكل', v: t.nI < 0 ? sg('out', money(-t.nI)) : sg('in', money(t.nI)), tone: t.nI < 0 ? 'bad' : 'ok' }, { k: 'row', l: 'الدولار', v: t.nU < 0 ? sg('out', usdTxt(-t.nU)) : sg('in', usdTxt(t.nU)), tone: t.nU < 0 ? 'bad' : 'ok' }];
   if (useEq && t.nU) { var ne = eqv(t.nI, t.nU); nr.push({ k: 'row', l: 'المجموع بالشيكل', v: ne < 0 ? sg('out', money(-ne)) : sg('in', money(ne)), tone: ne < 0 ? 'bad' : 'ok', tot: true }); }
