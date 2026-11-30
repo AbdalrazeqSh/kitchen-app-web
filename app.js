@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.244';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.245';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1976,12 +1976,12 @@ function moveParts(m) {
   var n = m.note || '', mm = /^(راتب|سلفة|مكافأة|إضافة|دفعة نقدية|دفعة|تسوية|خصم|مخالفة|شراء للمطبخ)\s+(.+)$/.exec(n);
   return mm ? { kind: mm[1], tone: 'mute', title: mm[2] } : { kind: '', tone: 'mute', title: n || (m.dir === 'in' ? 'وارد' : 'ناقص') };
 }
-function moveRowX(m, withFund, mini) {
-  var mp = moveParts(m);
+function moveRowX(m, withFund, mini, ids) { /* ids: وضع المراجعة: الغمامة هي التصنيف والضغط يفتح نافذة المراجعة بقائمة المشي */
+  var mp = moveParts(m), rv = !!ids;
   var conv = m.cur === 'usd' && m.ils > 0, f0 = fund(m.h);
   return X({ mini: !!mini, ph: !!m.ph, icon: mini ? '' : m.x ? 'i-send' : m.dir === 'in' ? 'i-plus' : 'i-minus', icTone: m.x ? 'info' : m.dir === 'in' ? 'ok' : 'bad', title: mp.title,
-    subPre: withFund && f0 ? fName(f0) : '', subPreFg: fColor(f0), sub: joinSub(dlabel(m.date), mini && conv ? usdTxt(m.amt) : ''),
-    end: sg(m.dir, conv ? money(m.ils) : fTxt(m.cur, m.amt)), endSub: mini ? '' : conv ? usdTxt(m.amt) : '', tag: m.x ? 'تحويل' : mp.kind, tagTone: m.x ? 'info' : mp.tone, endTone: m.dir === 'in' ? 'ok' : 'bad', chev: true, go: function () { openSh({ t: 'fView', id: m.id }); }, lp: function () { moveQa(m); } });
+    subPre: withFund && f0 ? fName(f0) : '', subPreFg: fColor(f0), sub: joinSub(dlabel(m.date), (mini && conv ? usdTxt(m.amt) : '') + (rv && m.rv ? (mini && conv ? ' · ' : '') + '✓' : '')), memo: m.memo || '',
+    end: sg(m.dir, conv ? money(m.ils) : fTxt(m.cur, m.amt)), endSub: mini ? '' : conv ? usdTxt(m.amt) : '', tag: rv ? catName(catOf(m)) : m.x ? 'تحويل' : mp.kind, tagTone: rv ? (m.cat ? 'info' : 'mute') : m.x ? 'info' : mp.tone, endTone: m.dir === 'in' ? 'ok' : 'bad', chev: true, go: function () { if (rv) { A.revIds = ids; openSh({ t: 'fRev', id: m.id }, {}); } else openSh({ t: 'fView', id: m.id }); }, lp: function () { moveQa(m); } });
 }
 function recentMoves(n, fid) { return movesDesc(fmOn(fid)).slice(0, n); }
 /* أرصدة الصندوق بالعملتين بحجم واحد */
@@ -2021,6 +2021,11 @@ function payFund(fid, w, ils, note, kind, rate, wl, date) {
 
 
 /* ---------- الأرصدة ---------- */
+/* وضع المراجعة: يُمشى على الحركات صفًّا صفًّا (التحويلات والجرد لا تُراجع)؛ مرشّح «لم تُراجع» يُخفي ما مرّ عليه */
+function revOk(m) { return !m.x && !m.adj && !m.void; }
+function revFilter(list) { var a = list.filter(revOk); return A.fRevF === 'new' ? a.filter(function (m) { return !m.rv; }) : a; }
+function revIds(list) { return list.map(function (m) { return m.id; }); }
+function revSeg(list) { var a = list.filter(revOk), nw = a.filter(function (m) { return !m.rv; }).length; return B('seg', { items: [X({ label: 'كل الحركات', on: A.fRevF !== 'new', go: function () { setState({ fRevF: 'all', fN: 0 }); } }), X({ label: 'لم تُراجع (' + nw + ')', on: A.fRevF === 'new', go: function () { setState({ fRevF: 'new', fN: 0 }); } })] }); }
 function pgFunds() {
   var bl = [], L = funds(), ff = A.fFeed && fund(A.fFeed) ? A.fFeed : '', n = A.fN || 8;
   if (ff) bl.push(fundBig(fund(ff), 'رصيد ' + fName(fund(ff))));
@@ -2032,13 +2037,16 @@ function pgFunds() {
   bl.push(B('btns', { items: [
     X({ label: 'وارد', icon: 'i-plus', on: true, selTone: 'ok', go: function () { openMove(ff || '', 'in'); } }),
     X({ label: 'ناقص', icon: 'i-minus', on: true, selTone: 'bad', go: function () { openMove(ff || '', 'out'); } })] }));
+  var rv = !!A.fRev, revBtn = X({ title: rv ? 'تم' : 'مراجعة', icon: rv ? 'i-check' : 'i-pencil', go: function () { setState({ fRev: !rv, fRevF: 'all', fN: 0 }); } });
   bl.push(B('acts', { items: [
     X({ title: 'تحويل', icon: 'i-send', go: function () { openSh({ t: 'fXfer' }, { from: ff || defFund(), to: '', cur: '', amt: '', got: '', dtxt: today() }); } }),
     X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'fCount', f: ff || defFund() }, { cur: '', cnt: '' }); } }),
     X({ title: 'الملخص', icon: 'i-list', go: function () { setState({ fsm: today().slice(0, 7) }); open('finsum'); } }),
-    X({ title: OWN_TTL, icon: 'i-ledger', go: function () { ownOpen(); } })] }));
-  /* آخر الحركات أولًا: للتأكد أنها سُجّلت، ومن أي رصيد */
-  var all = movesDesc(fmOn(ff)), items = all.slice(0, n).map(function (m) { return moveRowX(m, !ff, true); });
+    X({ title: OWN_TTL, icon: 'i-ledger', go: function () { ownOpen(); } }), revBtn] }));
+  /* آخر الحركات أولًا: للتأكد أنها سُجّلت، ومن أي رصيد؛ وفي وضع المراجعة (المالك 2026-11-30) يُمشى عليها بتصنيف وبيان وملاحظة لكل واحدة */
+  var all = movesDesc(fmOn(ff)); if (rv) { all = revFilter(all); n = A.fN || 25; }
+  var rvIds = rv ? revIds(all) : null, items = all.slice(0, n).map(function (m) { return moveRowX(m, !ff, true, rvIds); });
+  if (rv) bl.push(revSeg(movesDesc(fmOn(ff))));
   if (all.length > n) items.push(moreRow(Math.min(25, all.length - n), function () { setState({ fN: n + 25 }); }));
   if (L.length > 1) bl.push(B('seg', { items: [X({ label: 'الكل', on: !ff, go: function () { setState({ fFeed: '', fN: 8 }); } })].concat(L.map(function (f) { return X({ label: f.name, on: ff === f.id, go: function () { setState({ fFeed: f.id, fN: 8 }); } }); })) }));
   bl.push(B('rows', { title: 'آخر الحركات', all: true, items: items, empty: 'لا حركات بعد' }));
@@ -2064,12 +2072,14 @@ function pgFund() {
     X({ label: 'ناقص', icon: 'i-minus', on: true, selTone: 'bad', go: function () { openMove(f.id, 'out'); } })] }));
   bl.push(B('acts', { items: [
     X({ title: 'تحويل', icon: 'i-send', go: function () { openSh({ t: 'fXfer' }, { from: f.id, to: '', cur: '', amt: '', got: '', dtxt: today() }); } }),
-    X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'fCount', f: f.id }, { cur: '', cnt: '' }); } })] }));
+    X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'fCount', f: f.id }, { cur: '', cnt: '' }); } }),
+    X({ title: A.fRev ? 'تم' : 'مراجعة', icon: A.fRev ? 'i-check' : 'i-pencil', go: function () { setState({ fRev: !A.fRev, fRevF: 'all', fN: 0 }); } })] }));
   bl.push(B('seg', { items: [['all', 'الكل'], ['in', 'وارد'], ['out', 'ناقص']].map(function (a) {
     return X({ label: a[1], on: flt === a[0], go: function () { setState({ fF: a[0], fN: 25 }); } });
   }) }));
-  var rows = all.filter(function (m) { return flt === 'all' || m.dir === flt; }), n = A.fN || 25;
-  var items = rows.slice(0, n).map(function (m) { return moveRowX(m, false); });
+  var rows = all.filter(function (m) { return flt === 'all' || m.dir === flt; }), n = A.fN || 25, rv = !!A.fRev;
+  if (rv) { bl.push(revSeg(rows)); rows = revFilter(rows); }
+  var rvIds = rv ? revIds(rows) : null, items = rows.slice(0, n).map(function (m) { return moveRowX(m, false, false, rvIds); });
   if (rows.length > n) items.push(moreRow(Math.min(25, rows.length - n), function () { setState({ fN: n + 25 }); }));
   bl.push(B('rows', { title: 'الحركات (' + rows.length + ')', all: true, items: items, empty: 'لا حركات بعد' }));
   var vm = voidedMoves(f.id); if (vm.length) bl.push(B('rows', { title: 'ملغاة (' + vm.length + ')', items: vm.map(voidedRow) }));
@@ -2082,7 +2092,7 @@ function modesOf(f, dir) {
   return dir === 'out' ? [['ils', 'شيكل'], ['conv', 'شيكل من الدولار'], ['usd', 'دولار']] : [['ils', 'شيكل'], ['usd', 'دولار']];
 }
 function doMove() {
-  var dir = fv('dir') || 'out', f = fund(fv('fund')), ms0 = modesOf(f, dir), md = ms0.some(function (x) { return x[0] === fv('mode'); }) ? fv('mode') : ms0[0][0], a = num('amt'), rt = num('rate'), note = cleanNote(fv('note')), m = { id: mid(S.fm, 'm'), date: moveDate(), h: f.id, dir: dir, note: note }; if (fv('cat')) m.cat = fv('cat'); phTag(m, phTake());
+  var dir = fv('dir') || 'out', f = fund(fv('fund')), ms0 = modesOf(f, dir), md = ms0.some(function (x) { return x[0] === fv('mode'); }) ? fv('mode') : ms0[0][0], a = num('amt'), rt = num('rate'), note = cleanNote(fv('note')), m = { id: mid(S.fm, 'm'), date: moveDate(), h: f.id, dir: dir, note: note }; if (fv('cat')) m.cat = fv('cat'); if (cleanNote(fv('memo'))) m.memo = cleanNote(fv('memo')); phTag(m, phTake());
   if (md === 'conv') { m.cur = 'usd'; m.ils = a; m.rate = rt; m.amt = r2(a / rt); } else { m.cur = md; m.amt = a; m.ils = 0; m.rate = 0; }
   S.fm.push(m); shut();
   mutated((dir === 'in' ? 'سُجّل وارد ' : 'سُجّل ناقص ') + (md === 'conv' ? money(a) : fTxt(md, a)) + ' — ' + f.name);
@@ -2165,7 +2175,7 @@ function moneySheet(sh) {
       if (ms.length > 1) { A.form.mode = md; fl.push(ms.length <= 3 ? fSeg('mode', 'العملة', ms) : fSelect('mode', 'العملة', ms, md)); }
       fl.push(fPair('amt', md === 'usd' ? 'المبلغ $' : 'المبلغ ₪', 'note', 'البيان', dir === 'in' ? 'مثال: مبيعات، إيداع' : 'مثال: كارة، نقل، كهرباء'));
       if (md === 'conv') { if (fv('rate') === '' && lastRate()) A.form.rate = String(lastRate()); fl.push(fText('rate', 'سعر الصرف (شيكل لكل دولار)', '3.2', 'decimal', 'ما يقابل المبلغ يُخصم من الدولار')); }
-      fl.push(catChips(dir)); fl = fl.concat(dayFields()); fl.push(fPhoto('صورة الوصل أو السند (اختياري)'));
+      fl.push(catChips(dir)); fl.push(fText('memo', 'ملاحظة (اختياري)', '')); fl = fl.concat(dayFields()); fl.push(fPhoto('صورة الوصل أو السند (اختياري)'));
       var usd = md === 'conv' && a > 0 && rt > 0 ? r2(a / rt) : 0, cur = md === 'conv' ? 'usd' : md, delta = md === 'conv' ? usd : a, after = r2(fBal(f.id, cur) + (dir === 'in' ? delta : -delta));
       R = { tone: dir, title: fv('dlock') ? (dir === 'in' ? 'وارد جديد' : 'ناقص جديد (صرف)') : 'حركة جديدة', sub: (dir === 'in' ? 'إلى ' : 'من ') + f.name + ' · الرصيد الآن: ' + fBalAll(f), fields: fl,
         note: a > 0 && (md !== 'conv' || usd > 0) ? { text: (md === 'conv' ? 'يُخصم ' + usdTxt(usd) + '. ' : '') + 'الرصيد بعد الحركة: ' + fTxt(cur, after), tone: after < 0 ? 'warn' : 'info' } : null,
@@ -2194,8 +2204,8 @@ function moneySheet(sh) {
     case 'fView': {
       m = E.by(S.fm, sh.id); f = fund(m.h); var cv = m.cur === 'usd' && m.ils > 0;
       R = { title: m.note || (m.dir === 'in' ? 'وارد' : 'ناقص'), sub: (m.dir === 'in' ? 'إلى ' : 'من ') + f.name + ' · ' + dlong(m.date),
-        acts: m.void ? (m.edTo || m.rsTo ? undefined : [X({ title: 'استرجاع', icon: 'i-check', go: function () { restoreMove(m.id); } })]) : (m.w && m.wl ? [X({ title: 'تعديل', icon: 'i-pencil', go: function () { openEditPay(m); } }), X({ title: 'البيان والتصنيف', icon: 'i-list', go: function () { openSh({ t: 'fEdit', id: m.id }, { amt: String(m.amt), note: m.note || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); } })] : [X({ title: 'تعديل', icon: 'i-pencil', go: function () { var cv2 = m.cur === 'usd' && m.ils > 0; openSh({ t: 'fEdit', id: m.id }, { amt: String(cv2 ? m.ils : m.amt), note: m.note || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); } })]),
-        rows: [X({ title: 'التصنيف', sub: m.cat ? 'مختار' : 'مخمَّن من البيان', tag: catName(catOf(m)), tagTone: 'info' }), X({ title: 'المبلغ', sub: m.dir === 'in' ? 'وارد' : 'ناقص', tag: sg(m.dir, cv ? money(m.ils) : fTxt(m.cur, m.amt)), tagTone: m.dir === 'in' ? 'ok' : 'bad' }), cv ? X({ title: 'يقابله بالدولار', sub: 'سعر الصرف ' + m.rate, tag: usdTxt(m.amt), tagTone: 'mute' }) : null, m.w ? X({ title: wk(m.w).name, sub: 'دفعة من حساب العامل' }) : null].filter(Boolean),
+        acts: m.void ? (m.edTo || m.rsTo ? undefined : [X({ title: 'استرجاع', icon: 'i-check', go: function () { restoreMove(m.id); } })]) : (m.w && m.wl ? [X({ title: 'تعديل', icon: 'i-pencil', go: function () { openEditPay(m); } }), X({ title: 'البيان والتصنيف', icon: 'i-list', go: function () { openSh({ t: 'fEdit', id: m.id }, { amt: String(m.amt), memo: m.memo || '', note: m.note || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); } })] : [X({ title: 'تعديل', icon: 'i-pencil', go: function () { var cv2 = m.cur === 'usd' && m.ils > 0; openSh({ t: 'fEdit', id: m.id }, { amt: String(cv2 ? m.ils : m.amt), note: m.note || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); } })]),
+        rows: [X({ title: 'التصنيف', sub: m.cat ? 'مختار' : 'مخمَّن من البيان', tag: catName(catOf(m)), tagTone: 'info' }), ].concat(m.memo ? [X({ title: 'ملاحظة', sub: m.memo })] : []).concat([ X({ title: 'المبلغ', sub: m.dir === 'in' ? 'وارد' : 'ناقص', tag: sg(m.dir, cv ? money(m.ils) : fTxt(m.cur, m.amt)), tagTone: m.dir === 'in' ? 'ok' : 'bad' }), cv ? X({ title: 'يقابله بالدولار', sub: 'سعر الصرف ' + m.rate, tag: usdTxt(m.amt), tagTone: 'mute' }) : null, m.w ? X({ title: wk(m.w).name, sub: 'دفعة من حساب العامل' }) : null].filter(Boolean)),
         note: { text: m.void ? 'حركة ملغاة: بقيت في السجل ولا تُحتسب.' : m.w && m.wl ? 'دفعة مرتبطة بحساب العامل: إلغاؤها يُعيد المبلغ إلى حسابه.' : m.x ? 'جزء من تحويل بين رصيدين: يُلغى طرفاه معًا.' : 'الحركات لا تُحذف، والإلغاء يُبقيها في السجل.', tone: m.void || (m.w && m.wl) ? 'warn' : 'info' },
         ft: { label: 'إغلاق', ok: true, go: shut }, ft2: m.void ? null : { label: 'إلغاء الحركة', go: function () { voidMove(m.id); } } };
       if (m.ph) R.rows.push(phRow({ icon: 'i-image', icTone: 'ok', title: 'صورة الوصل', sub: 'اضغط لفتحها', tag: 'مرفقة', tagTone: 'ok' }, m, m.note || ''));
@@ -2242,11 +2252,18 @@ function gwSec(m) {
 }
 function gwRow(m, sec, n, rev, pre) {
   var dir = rev ? (m.dir === 'in' ? 'out' : 'in') : m.dir, a = r2(m.amt);
-  return { id: m.id + '#' + n, sec: sec, d: n === 1 ? m.date : today(), i: dir === 'in' ? a : null, o: dir === 'out' ? a : null, t: m.ils > 0 ? r2(m.ils) : null, r: m.rate > 0 ? m.rate : null, n: pre + String(m.note || '').replace(/[\t\r\n]+/g, ' ').trim() };
+  return { id: m.id + '#' + n, sec: sec, d: n === 1 ? m.date : today(), i: dir === 'in' ? a : null, o: dir === 'out' ? a : null, t: m.ils > 0 ? r2(m.ils) : null, r: m.rate > 0 ? m.rate : null, n: pre + gwTxt(m) };
 }
 function gwNote(m) { return String(m.note || '').replace(/[\t\r\n]+/g, ' ').trim(); }
+/* خلية البيان في الشيت: البيان ثم الملاحظة («البيان — الملاحظة»)؛ تعديلهما لحركة مُرسَلة يُغيّر هذه الخلية وحدها (عملية upd) ولا يحذف صفًا ولا يمسّ جدولًا مجاورًا (المالك 2026-11-30)؛ shNote يحفظ آخر نص كُتب فعلًا لكل حركة، وبوابة قديمة لا تحمل upd لا تُرسَل لها */
+function gwTxt(m) { var n = gwNote(m), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; }
+function gwWritten(m, st) { var sn = S.settings.shNote || {}; return sn[m.id] != null ? sn[m.id] : (st > 1 ? 'استرجاع: ' : '') + gwNote(m); }
+function gwBase(m) { var sn = S.settings.shNote = S.settings.shNote || {}, st = +(S.settings.shSent || {})[m.id] || 0; if (sn[m.id] == null && st % 2 === 1) sn[m.id] = (st > 1 ? 'استرجاع: ' : '') + gwTxt(m); }
+function gwVerOk() { return (+S.settings.gwVer || 0) >= 11; }
+var GW_VCHK = false;
+function gwVerChk() { if (GW_VCHK || !gwUrl()) return Promise.resolve(); GW_VCHK = true; return gwPost({ ping: 1 }).then(function (j) { var v = +(j && j.ver) || 0; if (v !== S.settings.gwVer) { S.settings.gwVer = v; save(); } }).catch(function () {}); } /* فشل الفحص لا يُعاد في الجلسة: لا حلقة */
 function gwDel(m, sec, st, id, part) { /* عملية حذف: يطابق الصف المكتوب سابقًا (التاريخ + المبلغ + الاتجاه + البيان) فيزيله من قسمه */
-  var a = r2(m.amt); return { id: typeof id === 'string' ? id : m.id + '#' + id, del: 1, part: part || 'del', mv: m.id, sec: sec, d: st === 1 ? m.date : null, i: m.dir === 'in' ? a : null, o: m.dir === 'out' ? a : null, n: (st > 1 ? 'استرجاع: ' : '') + gwNote(m) };
+  var a = r2(m.amt); return { id: typeof id === 'string' ? id : m.id + '#' + id, del: 1, part: part || 'del', mv: m.id, sec: sec, d: st === 1 ? m.date : null, i: m.dir === 'in' ? a : null, o: m.dir === 'out' ? a : null, n: gwWritten(m, st) };
 }
 function gwOps() {
   var sent = S.settings.shSent = S.settings.shSent || {}, ops = [];
@@ -2258,6 +2275,10 @@ function gwOps() {
       else if (st === 2 && !m.gwDel && !m.gwIn && m.date >= GW_FROM) { ops.push(gwDel(m, sec, 1, m.id + '#x1', 'x1')); ops.push(Object.assign(gwDel(m, sec, 1, m.id + '#x2', 'x2'), { d: null, n: 'إلغاء: ' + gwNote(m), i: m.dir === 'in' ? null : r2(m.amt), o: m.dir === 'in' ? r2(m.amt) : null })); } /* بقايا صف العكس القديم: يُحذف هو وأصله */
     }
     else if (!odd && !(st === 0 && m.date < GW_FROM)) ops.push(gwRow(m, sec, st + 1, false, st ? 'استرجاع: ' : ''));
+    else if (odd && !m.gwIn && gwVerOk() && m.date >= GW_FROM) { /* بيان أو ملاحظة تغيّرا بعد الإرسال: تُعدَّل الخلية وحدها */
+      var wr = gwWritten(m, st), pf = /^استرجاع: /.test(wr) ? 'استرجاع: ' : '', want = pf + gwTxt(m), su = S.settings.shUpd || {};
+      if (wr !== want) ops.push({ id: m.id + '#u' + ((+su[m.id] || 0) + 1), upd: 1, mv: m.id, sec: sec, d: st === 1 ? m.date : null, i: m.dir === 'in' ? r2(m.amt) : null, o: m.dir === 'out' ? r2(m.amt) : null, n: wr, nn: want });
+    }
   });
   return ops;
 }
@@ -2276,6 +2297,7 @@ function gwPost(body) {
 /* حركات حميدا لا تُرسَل قبل مطابقتها بالشيت: حميدا قد تكون كتبتها عندها (التحويل والراتب مثلًا)، فتُعلَّم مُرسَلة بدل أن تُكتب ثانيةً */
 function gwSend() {
   if (!gwUrl() || GW_BUSY || !gwOk()) return Promise.resolve();
+  if (!GW_VCHK) return gwVerChk().then(gwSend);
   if (!gwOps().some(function (o) { return o.sec === 'ham'; })) return gwSend2(true);
   return gwHamPull(true).then(function (ok) { return gwSend2(!!ok); });
 }
@@ -2285,7 +2307,7 @@ function gwSend2(hamOk) {
   var batch = ops.slice(0, 40); GW_BUSY = true;
   return gwPost({ rows: batch }).then(function (j) {
     var sent = S.settings.shSent, byId = {}; batch.forEach(function (o) { byId[o.id] = o; });
-    (j.done || []).forEach(function (id) { if (!byId[id]) return; var k = id.lastIndexOf('#'), mid = id.slice(0, k), n = +id.slice(k + 1), mm = E.by(S.fm, mid); if (byId[id].del && mm && byId[id].part !== 'x1') mm.gwDel = 1; if (!isNaN(n) && (+sent[mid] || 0) === n - 1) sent[mid] = n; });
+    (j.done || []).forEach(function (id) { if (!byId[id]) return; var k = id.lastIndexOf('#'), mid = id.slice(0, k), n = +id.slice(k + 1), mm = E.by(S.fm, mid); var sn = S.settings.shNote = S.settings.shNote || {}, su = S.settings.shUpd = S.settings.shUpd || {}; if (byId[id].upd) { sn[mid] = byId[id].nn; su[mid] = (+su[mid] || 0) + 1; return; } if (!byId[id].del) sn[mid] = byId[id].n; if (byId[id].del && mm && byId[id].part !== 'x1') mm.gwDel = 1; if (!isNaN(n) && (+sent[mid] || 0) === n - 1) sent[mid] = n; });
     S.settings.syncGwAt = Date.now(); GW_ERR = ''; GW_BUSY = false; save();
     if (ops.length > batch.length) return gwSend2(hamOk);
   }).catch(function (e) { GW_BUSY = false; GW_ERR = String((e && e.message) || e || 'تعذّر الاتصال'); try { render(); } catch (x) {} });
@@ -2400,7 +2422,7 @@ function gwSheet(sh) {
   gwGrp(typeof wfRows === 'function' ? wfRows : null, 'WFP', wfDry, WF_PV, wfWrite);
   var acts = [
     X({ title: 'مزامنة الآن', icon: 'i-sync', go: function () { syncAll(); } }),
-    X({ title: 'اختبار الاتصال', icon: 'i-wifi', go: function () { gwSave(); say('جارٍ الاختبار…'); gwPost({ ping: 1 }).then(function () { GW_ERR = ''; say('البوابة تعمل وكلمة السر صحيحة'); render(); }).catch(function (e) { GW_ERR = String((e && e.message) || e); say('تعذّر الاتصال: ' + GW_ERR); render(); }); } })
+    X({ title: 'اختبار الاتصال', icon: 'i-wifi', go: function () { gwSave(); say('جارٍ الاختبار…'); gwPost({ ping: 1 }).then(function (j) { S.settings.gwVer = +(j && j.ver) || 0; save(); GW_ERR = ''; say('البوابة تعمل وكلمة السر صحيحة'); render(); }).catch(function (e) { GW_ERR = String((e && e.message) || e); say('تعذّر الاتصال: ' + GW_ERR); render(); }); } })
   ];
   if (gwOk()) acts.push(X({ title: S.settings.syncGwAuto ? 'إيقاف الإرسال' : 'تشغيل الإرسال', icon: 'i-wifi', go: gwOnOff }));
   return { title: 'مزامنة الشيت', sub: 'من التطبيق إلى شيت «المطبخ $» فقط · من ' + dshow(GW_FROM), fields: [fText('gwurl', 'رابط البوابة (Apps Script)', 'https://script.google.com/macros/s/…/exec'), fSecret('gwkey', 'كلمة سر البوابة', '')], rows: rows, acts: acts,
@@ -4485,11 +4507,11 @@ function mLocked(m) { return !!(m.x || m.pair || (m.w && m.wl)); }
 function mKey(m) { return noteKey(m.note); }
 function doEditMove(id) {
   var m = E.by(S.fm, id); if (!m) return;
-  var note = cleanNote(fv('note')), cat = fv('cat'), rule = fv('rule') === 'yes' && note;
+  var note = cleanNote(fv('note')), cat = fv('cat'), rule = fv('rule') === 'yes' && note; var memo = cleanNote(fv('memo'));
   var conv = m.cur === 'usd' && m.ils > 0, a = num('amt'), d = moveDate(), was = m.note;
   if (rule && cat) { S.settings.catRules = S.settings.catRules || {}; S.settings.catRules[noteKey(note)] = cat; }
-  if (mLocked(m)) { m.note = note || m.note; if (cat) m.cat = cat; audit('تعديل بيان/تصنيف حركة «' + was + '»'); shut(); mutated('حُفظ التعديل'); return; }
-  var n = Object.assign({}, m, { id: mid(S.fm, 'm'), void: false, edFrom: m.id, note: note || m.note, date: d });
+  if (mLocked(m)) { gwBase(m); m.note = note || m.note; m.memo = memo; if (cat) m.cat = cat; audit('تعديل بيان/تصنيف حركة «' + was + '»'); shut(); mutated('حُفظ التعديل'); return; }
+  var n = Object.assign({}, m, { id: mid(S.fm, 'm'), void: false, edFrom: m.id, note: note || m.note, memo: memo, date: d }); if (!memo) delete n.memo;
   var nd = fv('dir') === 'in' || fv('dir') === 'out' ? fv('dir') : m.dir; n.dir = nd;
   var nf = fv('fund'); if (nf && nf !== m.h && fund(nf) && hasCur(fund(nf), m.cur)) n.h = nf;
   if (cat && nd === m.dir) n.cat = cat; else delete n.cat;
@@ -4616,11 +4638,27 @@ function finSheet(sh) {
         note: { text: (a2 > 0 && pp2.txt ? pp2.txt + '. ' : '') + 'الدفعة الأصلية تبقى في السجل ملغاة، وحساب العامل وكشفه يتبعان الدفعة الجديدة.', tone: 'info' },
         ft: { label: 'حفظ التعديل', ok: a2 > 0 && pp2.ok && dayOk(), go: function () { doEditPay(m.id); } } };
     }
+    case 'fRev': { /* نافذة المراجعة: تصنيف + بيان + ملاحظة، الحفظ فوري مع كل تغيير، والتالي/السابق يكمل المشي (المالك 2026-11-30) */
+      m = E.by(S.fm, sh.id); if (!m) return { title: '' };
+      var ids = (A.revIds || []).indexOf(m.id) >= 0 ? A.revIds : [m.id], ix = ids.indexOf(m.id);
+      if (A.form.rid !== m.id) { A.form = { rid: m.id, note: m.note || '', memo: m.memo || '', cat: m.cat || '', rule: 'no' }; }
+      var nt = cleanNote(fv('note')), mo = cleanNote(fv('memo')), ct = fv('cat') || '', chg = false;
+      if (nt && nt !== (m.note || '')) { gwBase(m); m.note = nt; chg = true; }
+      if (mo !== (m.memo || '')) { gwBase(m); if (mo) m.memo = mo; else delete m.memo; chg = true; }
+      if (ct !== (m.cat || '')) { if (ct) m.cat = ct; else delete m.cat; chg = true; }
+      if (fv('rule') === 'yes' && ct && nt) { S.settings.catRules = S.settings.catRules || {}; if (S.settings.catRules[noteKey(nt)] !== ct) { S.settings.catRules[noteKey(nt)] = ct; chg = true; } }
+      if (!m.rv) { m.rv = 1; chg = true; } if (chg) save();
+      var fr = [fText('note', 'البيان', ''), catChips(m.dir, m), fText('memo', 'ملاحظة (اختياري)', '')];
+      if (ct && nt) fr.splice(2, 0, fChips('rule', 'تطبيق التصنيف', [['no', 'هذه الحركة فقط'], ['yes', 'كل حركات بنفس البيان']]));
+      var go2 = function (k) { return function () { var t = ids[ix + k]; if (t) openSh({ t: 'fRev', id: t }, {}); else shut(); }; }, cv2 = m.cur === 'usd' && m.ils > 0;
+      return { tone: m.dir, title: 'مراجعة', sub: (ix + 1) + ' من ' + ids.length + ' · ' + dlabel(m.date) + ' · ' + sg(m.dir, cv2 ? money(m.ils) : fTxt(m.cur, m.amt)) + ' · ' + ((fund(m.h) || {}).name || ''), fields: fr,
+        ft: { label: ix < ids.length - 1 ? 'التالي' : 'تم', ok: true, go: go2(1) }, ft2: { label: ix > 0 ? 'السابق' : 'إغلاق', go: ix > 0 ? go2(-1) : shut } };
+    }
     case 'fEdit': {
       m = E.by(S.fm, sh.id); var lk = mLocked(m), conv = m.cur === 'usd' && m.ils > 0, a = num('amt'), fl = [];
       if (!lk) fl.push(fSeg('dir', '', [['out', 'ناقص (صرف)', 'bad'], ['in', 'وارد (دخل)', 'ok']]));
       if (!lk) fl.push(fPair('amt', conv ? 'المبلغ ₪' : m.cur === 'usd' ? 'المبلغ $' : 'المبلغ ₪', 'note', 'البيان', '')); else fl.push(fText('note', 'البيان', ''));
-      fl.push(catChips(fv('dir') || m.dir, m)); if ((fv('cat') || '') && cleanNote(fv('note'))) fl.push(fChips('rule', 'تطبيق التصنيف', [['no', 'هذه الحركة فقط'], ['yes', 'كل حركات بنفس البيان']], 'يُصنَّف أيضًا ما تسجّله لاحقًا بالبيان نفسه'));
+      fl.push(catChips(fv('dir') || m.dir, m)); fl.push(fText('memo', 'ملاحظة (اختياري)', '')); if ((fv('cat') || '') && cleanNote(fv('note'))) fl.push(fChips('rule', 'تطبيق التصنيف', [['no', 'هذه الحركة فقط'], ['yes', 'كل حركات بنفس البيان']], 'يُصنَّف أيضًا ما تسجّله لاحقًا بالبيان نفسه'));
       if (!lk) { if (!fv('fund')) A.form.fund = m.h; fl.push(fSelect('fund', 'الرصيد (الحساب)', funds().filter(function (x) { return hasCur(x, m.cur); }).map(function (x) { return [x.id, fName(x) + ' · ' + fBalAll(x)]; }), fv('fund'))); }
       if (!lk) fl = fl.concat(dayFields());
       return { tone: lk ? '' : (fv('dir') || m.dir), title: 'تعديل الحركة', sub: (fund(m.h) || {}).name + ' · ' + dlong(m.date), fields: fl,
@@ -4758,7 +4796,7 @@ function ownSheet(sh) {
     ft: { label: 'مشاركة', ok: R.from <= R.to && R.to <= today(), go: function () { ownSaveOpts(); deliverFile(nm + '.png', url.split(',')[1], 'image/png', ttl, '').catch(fail); } },
     ft2: { label: 'عرض في الصفحة', go: function () { ownSaveOpts(); shut(); ownSetRange(R.from, R.to); mutated('حُفظت خيارات الكشف'); } } };
 }
-function ownMvTxt(m, o) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0; return '  ' + dshow(m.date) + ' · ' + (m.note || '') + (o.acc && f0 ? ' · ' + f0.name : '') + ' · ' + (cv ? money(m.ils) + ' (' + usdTxt(m.amt) + ')' : fTxt(m.cur, m.amt)); }
+function ownMvTxt(m, o) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0; return '  ' + dshow(m.date) + ' · ' + (m.note || '') + (m.memo ? ' — ' + m.memo : '') + (o.acc && f0 ? ' · ' + f0.name : '') + ' · ' + (cv ? money(m.ils) + ' (' + usdTxt(m.amt) + ')' : fTxt(m.cur, m.amt)); }
 function ownText(D, o) {
   o = o || ownOpts();
   var L = [OWN_TTL, 'من ' + dshow(D.from) + ' إلى ' + dshow(D.to), ''];
@@ -4784,7 +4822,7 @@ function ownCanvas(D, o) {
     L.push({ k: 'tot', l: 'رصيد آخر الفترة · ' + ownRecName(r), v: fTxt(r.cur, r.close) });
     L.push({ k: 'gap' });
   });
-  var mv = function (m, dir) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0; return { k: 'mv', d: dshow(m.date), n: m.note || (dir === 'in' ? 'وارد' : dir === 'out' ? 'مصروف' : 'تحويل'), a: o.acc && f0 ? (dir === 'in' ? 'إلى ' : 'من ') + f0.name : '', v: (dir ? sg(dir, cv ? money(m.ils) : fTxt(m.cur, m.amt)) : (cv ? money(m.ils) : fTxt(m.cur, m.amt))), s: cv ? usdTxt(m.amt) : '', tone: dir === 'in' ? 'ok' : dir === 'out' ? 'bad' : '' }; };
+  var mv = function (m, dir) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0; return { k: 'mv', m: m.memo || '', d: dshow(m.date), n: m.note || (dir === 'in' ? 'وارد' : dir === 'out' ? 'مصروف' : 'تحويل'), a: o.acc && f0 ? (dir === 'in' ? 'إلى ' : 'من ') + f0.name : '', v: (dir ? sg(dir, cv ? money(m.ils) : fTxt(m.cur, m.amt)) : (cv ? money(m.ils) : fTxt(m.cur, m.amt))), s: cv ? usdTxt(m.amt) : '', tone: dir === 'in' ? 'ok' : dir === 'out' ? 'bad' : '' }; };
   var mvs = function (pre, gs, dir) {
     if (o.sv === 'sum') { if (!gs.length) return; L.push({ k: 'sec', t: pre, brk: 1 }); gs.forEach(function (g) { L.push({ k: 'rec', l: catName(g.c) + ' (' + g.ms.length + ')', v: sg(dir, ownTot(g)), tone: dir === 'in' ? 'ok' : 'bad' }); }); return; }
     gs.forEach(function (g, i) { L.push({ k: 'sec', t: pre + ' · ' + catName(g.c) + ' · ' + ownTot(g), brk: !i }); g.ms.forEach(function (m) { L.push(mv(m, dir)); }); });
@@ -4823,7 +4861,8 @@ function ownCanvas(D, o) {
     if (r.k === 'gap') { x.fillStyle = '#F1F3EF'; x.fillRect(0, y, W, 30); y += 30; return; }
     if (r.k === 'tot') { x.fillStyle = '#DCEBE2'; x.fillRect(0, y, W, 52); x.fillStyle = '#14563A'; x.fillRect(0, y, W, 2); x.textAlign = 'right'; x.font = '700 26px ' + F; x.fillText(fit(r.l, W - 2 * PAD - 190), W - PAD, y + 35); x.textAlign = 'left'; x.fillText(r.v, PAD, y + 35); y += 52; return; }
     var two = !!(r.a || r.d), h = two ? 70 : 52;
-    x.textAlign = 'right'; x.fillStyle = '#1B2421'; x.font = '600 24px ' + F; x.fillText(fit(r.n, W - 2 * PAD - 210), W - PAD, y + 30);
+    x.textAlign = 'right'; x.fillStyle = '#1B2421'; x.font = '600 24px ' + F; x.fillText(fit(r.n, r.m ? 300 : W - 2 * PAD - 210), W - PAD, y + 30);
+    if (r.m) { x.fillStyle = '#8A948E'; x.font = '400 21px ' + F; x.textAlign = 'right'; x.fillText(fit(r.m, 250), W - PAD - 330, y + 30); } /* عمود الملاحظات: يظهر في الصفوف التي لها ملاحظة فقط */
     x.fillStyle = '#6B756F'; x.font = '500 20px ' + F; x.fillText(r.d + (r.a ? ' · ' + r.a : ''), W - PAD, y + 58);
     x.textAlign = 'left'; x.fillStyle = CO[r.tone || '']; x.font = '700 25px ' + F; x.fillText(r.v, PAD, y + 32);
     if (r.s) { x.fillStyle = '#6B756F'; x.font = '500 19px ' + F; x.fillText(r.s, PAD, y + 58); }
@@ -5816,7 +5855,7 @@ function instQa(i, init) {
 function moveQa(m) {
   var a = [['عرض الحركة', 'i-book', function () { openSh({ t: 'fView', id: m.id }); }]];
   if (!m.void) {
-    a.push(['تعديل', 'i-pencil', function () { if (m.w && m.wl) { openEditPay(m); return; } var cv = m.cur === 'usd' && m.ils > 0; openSh({ t: 'fEdit', id: m.id }, { amt: String(cv ? m.ils : m.amt), note: m.note || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); }]);
+    a.push(['تعديل', 'i-pencil', function () { if (m.w && m.wl) { openEditPay(m); return; } var cv = m.cur === 'usd' && m.ils > 0; openSh({ t: 'fEdit', id: m.id }, { amt: String(cv ? m.ils : m.amt), note: m.note || '', memo: m.memo || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); }]);
     a.push(['إلغاء الحركة', 'i-x', function () { voidMove(m.id); }]);
   }
   qa(m.note || (m.dir === 'in' ? 'وارد' : 'ناقص'), dlabel(m.date), a);
@@ -7449,7 +7488,7 @@ load().then(function () { runMigrations(); return mergeHistory(); }).then(mergeM
   window.__BOOTED = true; try { localStorage.removeItem('kitchen_upd_try'); } catch (e) {} // اكتمل البدء: الحزمة المحدَّثة سليمة
   setTimeout(function () { checkUpdate(); }, 4000);
 }).catch(function (er) { if (window.__UPD && !window.__BOOTED) { try { var u = JSON.parse(localStorage.getItem('kitchen_upd') || 'null'); if (u) localStorage.setItem('kitchen_upd_bad', u.ver); localStorage.removeItem('kitchen_upd'); localStorage.removeItem('kitchen_upd_try'); } catch (e2) {} location.reload(); return; } $('app').textContent = 'تعذّر تحميل البيانات: ' + er.message; });
-window.__kitchen = { fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
+window.__kitchen = { ownImg: function (f, t, mode) { var o = ownOpts(); if (mode) o.det = mode; return ownCanvas(ownData(f, t), o).toDataURL('image/png'); }, ownTxt: function (f, t) { return ownText(ownData(f, t), ownOpts()); }, fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
 
 /* ===== 06u-update.js ===== */
 /* ---------- التحديث الصامت للواجهة ----------
