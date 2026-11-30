@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.246';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.247';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4778,9 +4778,9 @@ var OWN_ORD = 'in,out,note,date,acc,memo,rb';
 function ownOrd(s) { var a = String(s || OWN_ORD).split(',').filter(function (k) { return OWN_COLS[k]; }), r = []; a.concat(OWN_ORD.split(',')).forEach(function (k) { if (r.indexOf(k) < 0) r.push(k); }); return r; }
 function ownOpts() {
   var d = S.settings.ownOpt || {}, g = function (k, def) { var v = fv(k); return v === '1' || v === '0' ? v === '1' : d[k] != null ? d[k] : def; };
-  return { mv: g('mv', true), bal: g('bal', true), cat: g('cat', true), ins: g('ins', true), outs: g('outs', true), xf: g('xf', true), acc: g('acc', true), memo: g('memo', true), rb: g('rb', true), ord: ownOrd(fv('ord') || d.ord), hc: d.hc || {} };
+  return { mv: g('mv', true), bal: g('bal', true), cat: g('cat', true), ins: g('ins', true), outs: g('outs', true), xf: g('xf', true), acc: g('acc', true), memo: g('memo', true), rb: g('rb', true), sz: fv('sz') || d.sz || 's', ord: ownOrd(fv('ord') || d.ord), hc: d.hc || {} };
 }
-function ownSaveOpts() { var o = ownOpts(), d = S.settings.ownOpt || {}; S.settings.ownOpt = { mv: o.mv, bal: o.bal, cat: o.cat, ins: o.ins, outs: o.outs, xf: o.xf, acc: o.acc, memo: o.memo, rb: o.rb, ord: o.ord.join(','), hc: d.hc || {} }; }
+function ownSaveOpts() { var o = ownOpts(), d = S.settings.ownOpt || {}; S.settings.ownOpt = { mv: o.mv, bal: o.bal, cat: o.cat, ins: o.ins, outs: o.outs, xf: o.xf, acc: o.acc, memo: o.memo, rb: o.rb, sz: o.sz, ord: o.ord.join(','), hc: d.hc || {} }; }
 function ownHc(c) { return !!((S.settings.ownOpt || {}).hc || {})[c]; }
 function ownSetHc(c, on) { var d = S.settings.ownOpt = S.settings.ownOpt || {}; d.hc = d.hc || {}; if (on) delete d.hc[c]; else d.hc[c] = 1; save(); }
 function ownCols(o) { return o.ord.filter(function (k) { return k === 'acc' ? o.acc : k === 'memo' ? o.memo : k === 'rb' ? o.rb : true; }); }
@@ -4819,9 +4819,9 @@ function ownSheet(sh) {
   var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); };
   if (!fv('from')) A.form.from = R.from; if (!fv('to')) A.form.to = R.to;
   ['mv', 'bal', 'cat', 'ins', 'outs', 'xf', 'acc', 'memo', 'rb'].forEach(function (k) { if (fv(k) !== '1' && fv(k) !== '0') A.form[k] = o[k] ? '1' : '0'; });
-  if (!fv('ord')) A.form.ord = o.ord.join(',');
+  if (!fv('ord')) A.form.ord = o.ord.join(','); if (!fv('sz')) A.form.sz = o.sz;
   var catItems = function (t, gs) { return gs.length ? [t].concat(gs.map(function (g) { return { label: catName(g.c), tog: function () { return !ownHc(g.c); }, set: function (on) { ownSetHc(g.c, on); } }; })) : []; };
-  var fl = [fPhotoView(url, true, true), fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today()),
+  var fl = [fPhotoView(url, true, true), fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today()), fSeg('sz', 'حجم الخط والجدول', [['s', 'صغير'], ['m', 'وسط'], ['l', 'كبير']]),
     fStateGrid(['الجداول', ['mv', 'الحركات'], ['bal', 'الأرصدة'], ['cat', 'حسب النوع'], 'أعمدة الحركات', ['acc', 'الحساب'], ['memo', 'الملاحظة'], ['rb', 'الرصيد'], ['xf', 'التحويل والجرد'], 'حسب النوع', ['ins', 'قسم الوارد'], ['outs', 'قسم المصروفات']].concat(catItems('تصنيفات الوارد', D.ins), catItems('تصنيفات المصروفات', D.outs)), [['1', 'ظاهر'], ['0', 'مخفي']]),
     fOwnOrd(o)
   ];
@@ -4849,10 +4849,10 @@ function ownText(D, o) {
 /* لوحة الكشف: ترويسة، ثم الجداول الظاهرة؛ كل جدول عناوين أعمدة مرة واحدة، أعمدة الأرقام ضيقة بعرض أربع إلى خمس خانات وتتمركز، والبيان والملاحظة يأخذان الباقي ويلتفان؛ رأس جدول الحركات يتكرر في كل صفحة طباعة */
 function ownCanvas(D, o) {
   o = o || ownOpts();
-  var W = 900, PAD = 28, IN = W - 2 * PAD, F = "'IBM Plex Sans Arabic', sans-serif", hdr = 150;
-  var mx = document.createElement('canvas').getContext('2d'); mx.font = '500 21px ' + F;
+  var FS = { s: 16, m: 18, l: 21 }[o.sz] || 16, K = FS / 21, kk = function (n) { return Math.round(n * K); }, W = 900, PAD = 28, IN = W - 2 * PAD, F = "'IBM Plex Sans Arabic', sans-serif", hdr = 150;
+  var mx = document.createElement('canvas').getContext('2d'); mx.font = '500 ' + FS + 'px ' + F;
   var wrap = function (t, w, ctx) { t = String(t || ''); if (!t) return ['']; var ws = t.split(' '), ls = [], cur = ''; ws.forEach(function (wd) { var tt = cur ? cur + ' ' + wd : wd; if (ctx.measureText(tt).width <= w || !cur) cur = tt; else { ls.push(cur); cur = wd; } }); ls.push(cur); return ls.slice(0, 3); };
-  var NW = { 'in': 106, out: 106, date: 60, acc: 100, rb: 108 };
+  var NW = { 'in': kk(106), out: kk(106), date: kk(60), acc: kk(100), rb: kk(108) };
   var layout = function (keys) { var fixed = 0, flex = []; keys.forEach(function (k) { if (NW[k]) fixed += NW[k]; else flex.push(k); }); var fw = IN - fixed - 10 * keys.length, hasM = flex.indexOf('memo') >= 0, w = {}; keys.forEach(function (k) { w[k] = NW[k] || (flex.length === 1 ? fw : k === 'note' ? Math.round(fw * 0.5) : fw - Math.round(fw * 0.5)); }); return w; };
   var blocks = [], brk = [];
   var T = [];  /* قائمة العناصر المرسومة: {k:'bar'|'hdr'|'row'|'tot'|'gap'} */
@@ -4871,20 +4871,20 @@ function ownCanvas(D, o) {
     T.push({ k: 'gap' });
   }
   if (o.bal && D.recs.length) {
-    var bc = [['acc', 'الحساب', 0, 'r'], ['op', 'أول الفترة', 122, 'c'], ['in', 'وارد', 112, 'c'], ['out', 'صرف', 112, 'c'], ['xa', 'تحويل وجرد', 112, 'c'], ['cl', 'آخر الفترة', 122, 'c']].map(function (z) { return { k: z[0], t: z[1], w: z[2] || IN - 10 * 6 - 122 - 112 - 112 - 112 - 122, al: z[3] }; });
+    var bc = [['acc', 'الحساب', 0, 'r'], ['op', 'أول الفترة', kk(122), 'c'], ['in', 'وارد', kk(112), 'c'], ['out', 'صرف', kk(112), 'c'], ['xa', 'تحويل وجرد', kk(112), 'c'], ['cl', 'آخر الفترة', kk(122), 'c']].map(function (z) { return { k: z[0], t: z[1], w: z[2] || IN - 10 * 6 - kk(122) - kk(112) * 3 - kk(122), al: z[3] }; });
     bar('الأرصدة', ''); table(bc, D.recs.map(function (r) { return { k: 'row', c: { acc: ownRecName(r), op: ownNum(r.open, r.cur), 'in': r.inn ? ownNum(r.inn, r.cur) : '', out: r.out ? ownNum(r.out, r.cur) : '', xa: r.x + r.adj ? ownNum(r.x + r.adj, r.cur) : '', cl: ownNum(r.close, r.cur) }, tn: { 'in': 'ok', out: 'bad', cl: r.close < 0 ? 'bad' : 'b', xa: r.x + r.adj < 0 ? 'bad' : '' } }; }), false); T.push({ k: 'gap' });
   }
   if (o.cat) ownTypes(D, o).forEach(function (s, si) {
-    var anyU = s.rows.some(function (g) { return g.u; }) || s.tu, tc = [{ k: 'n', t: 'التصنيف', w: 0, al: 'r' }, { k: 'q', t: 'الحركات', w: 76, al: 'c' }, { k: 'i', t: 'شيكل', w: 112, al: 'c' }].concat(anyU ? [{ k: 'u', t: 'دولار', w: 112, al: 'c' }] : []);
-    tc[0].w = 250;
+    var anyU = s.rows.some(function (g) { return g.u; }) || s.tu, tc = [{ k: 'n', t: 'التصنيف', w: 0, al: 'r' }, { k: 'q', t: 'الحركات', w: kk(76), al: 'c' }, { k: 'i', t: 'شيكل', w: kk(112), al: 'c' }].concat(anyU ? [{ k: 'u', t: 'دولار', w: kk(112), al: 'c' }] : []);
+    tc[0].w = kk(250);
     var tone = s.dir === 'in' ? 'ok' : 'bad';
     bar('حسب النوع · ' + s.t, ''); table(tc, s.rows.map(function (g) { return { k: 'row', c: { n: g.n, q: String(g.q), i: g.i ? ownNum(g.i, 'ils') : '', u: g.u ? ownNum(g.u, 'usd') : '' }, tn: { i: tone, u: tone } }; }), false);
     T.push({ k: 'tot', cols: tc, c: { n: 'إجمالي ' + s.t, i: s.ti ? ownNum(s.ti, 'ils') : '', u: s.tu ? ownNum(s.tu, 'usd') : '' }, tn: { i: tone, u: tone } }); T.push({ k: 'gap' });
   });
   /* قياس الارتفاعات */
   var rh = function (r) {
-    if (r.k !== 'row') return r.k === 'hdr' ? 44 : r.k === 'bar' ? 56 : r.k === 'tot' ? ((ownMaxLines(r)) > 1 ? 82 : 52) : r.k === 'gap' ? 26 : 50;
-    var n = 1; r.cols.forEach(function (cl) { if (!NW[cl.k] && (cl.k === 'note' || cl.k === 'memo' || cl.k === 'n' || cl.k === 'acc')) { mx.font = (cl.k === 'memo' ? '400 19px ' : '500 21px ') + F; n = Math.max(n, wrap(r.c[cl.k], cl.w, mx).length); } }); r.nl = n; return 18 + n * 28;
+    if (r.k !== 'row') return r.k === 'hdr' ? kk(44) : r.k === 'bar' ? kk(56) : r.k === 'tot' ? ((ownMaxLines(r)) > 1 ? kk(82) : kk(52)) : r.k === 'gap' ? kk(26) : kk(50);
+    var n = 1; r.cols.forEach(function (cl) { if (!NW[cl.k] && (cl.k === 'note' || cl.k === 'memo' || cl.k === 'n' || cl.k === 'acc')) { mx.font = (cl.k === 'memo' ? '400 ' + (FS - 2) + 'px ' : '500 ' + FS + 'px ') + F; n = Math.max(n, wrap(r.c[cl.k], cl.w, mx).length); } }); r.nl = n; return kk(18) + n * kk(28);
   };
   var H = hdr + 20, i; for (i = 0; i < T.length; i++) { T[i].h = rh(T[i]); H += T[i].h; } H += 64;
   var c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -4900,22 +4900,22 @@ function ownCanvas(D, o) {
       var tx = cells[cl.k]; if (tx == null || tx === '') return; var p = pos[cl.k], ctr = cl.al === 'c', col = CO[(tn && tn[cl.k]) || ''] || CO[''];
       var lines = typeof tx === 'string' ? [tx] : tx; /* قيم مركّبة (شيكل ودولار) أسطر */
       x.fillStyle = col; x.textAlign = ctr ? 'center' : 'right';
-      var memo = cl.k === 'memo'; x.font = (tot ? '700 ' : memo ? '400 ' : '500 ') + (memo ? '19px ' : '21px ') + F;
+      var memo = cl.k === 'memo'; x.font = (tot ? '700 ' : memo ? '400 ' : '500 ') + (memo ? (FS - 2) + 'px ' : FS + 'px ') + F;
       if (!ctr && !NW[cl.k]) lines = wrap(tx, cl.w, x); else if (typeof tx === 'string') lines = [tx];
-      lines.forEach(function (ln, li) { x.fillText(ln, ctr ? (p.l + p.r) / 2 : p.r, y + 33 + li * 28); });
+      lines.forEach(function (ln, li) { x.fillText(ln, ctr ? (p.l + p.r) / 2 : p.r, y + kk(33) + li * kk(28)); });
     });
   };
   var lx = function (cols) { var tw = cols.reduce(function (a, c) { return a + c.w + 10; }, 0); return tw < IN - 40 ? Math.max(0, W - PAD - tw - 10) : 0; };
   T.forEach(function (r) {
-    if (r.k === 'bar') { brk.push(y); x.fillStyle = '#E4EFE8'; x.fillRect(0, y, W, 56); x.fillStyle = '#14563A'; x.textAlign = 'right'; x.font = '700 27px ' + F; x.fillText(r.t, W - PAD, y + 37); if (r.sub) { x.textAlign = 'left'; x.fillStyle = '#6B756F'; x.font = '500 20px ' + F; x.fillText(r.sub, PAD, y + 36); } y += 56; return; }
-    if (r.k === 'hdr') { if (r.rep) { hy = y; tfrom = y - 56; hcur = r; } var l0 = lx(r.cols); x.fillStyle = '#F1F5F2'; x.fillRect(l0, y, W - l0, 44); x.fillStyle = '#DDE5DF'; x.fillRect(l0, y + 43, W - l0, 1); var pos = place(r.cols); r.cols.forEach(function (cl) { x.fillStyle = '#3D4A43'; x.font = '600 19px ' + F; x.textAlign = cl.al === 'c' ? 'center' : 'right'; x.fillText(cl.t, cl.al === 'c' ? (pos[cl.k].l + pos[cl.k].r) / 2 : pos[cl.k].r, y + 29); }); y += 44; return; }
+    if (r.k === 'bar') { brk.push(y); x.fillStyle = '#E4EFE8'; x.fillRect(0, y, W, kk(56)); x.fillStyle = '#14563A'; x.textAlign = 'right'; x.font = '700 ' + (FS + 6) + 'px ' + F; x.fillText(r.t, W - PAD, y + kk(37)); if (r.sub) { x.textAlign = 'left'; x.fillStyle = '#6B756F'; x.font = '500 ' + (FS - 1) + 'px ' + F; x.fillText(r.sub, PAD, y + kk(36)); } y += kk(56); return; }
+    if (r.k === 'hdr') { if (r.rep) { hy = y; tfrom = y - 56; hcur = r; } var l0 = lx(r.cols); x.fillStyle = '#F1F5F2'; x.fillRect(l0, y, W - l0, kk(44)); x.fillStyle = '#DDE5DF'; x.fillRect(l0, y + kk(44) - 1, W - l0, 1); var pos = place(r.cols); r.cols.forEach(function (cl) { x.fillStyle = '#3D4A43'; x.font = '600 ' + (FS - 2) + 'px ' + F; x.textAlign = 'center'; x.fillText(cl.t, (pos[cl.k].l + pos[cl.k].r) / 2, y + kk(29)); }); y += kk(44); return; }
     if (r.k === 'row') { if (r.rp) brk.push(y); draw(r.cols, r.c, r.tn, r.h); var l1 = lx(r.cols) || PAD; x.fillStyle = '#E8EDEA'; x.fillRect(l1, y + r.h - 1, W - PAD - l1, 1); y += r.h; return; }
     if (r.k === 'tot') { if (r === T.filter(function (q) { return q.k === 'tot'; })[0] && hcur) brk.push(y); var l2 = lx(r.cols); x.fillStyle = '#DCEBE2'; x.fillRect(l2, y, W - l2, r.h); x.fillStyle = '#14563A'; x.fillRect(l2, y, W - l2, 2); draw(r.cols, r.c, r.tn, r.h, true); y += r.h; if (hcur && r.cols === hcur.cols) tto = y; return; }
-    if (r.k === 'note') { x.fillStyle = '#8A948E'; x.textAlign = 'right'; x.font = '500 21px ' + F; x.fillText(r.t, W - PAD, y + 32); y += 50; return; }
-    if (r.k === 'gap') { y += 26; return; }
+    if (r.k === 'note') { x.fillStyle = '#8A948E'; x.textAlign = 'right'; x.font = '500 ' + FS + 'px ' + F; x.fillText(r.t, W - PAD, y + kk(32)); y += kk(50); return; }
+    if (r.k === 'gap') { y += kk(26); return; }
   });
   x.fillStyle = '#8A948E'; x.textAlign = 'center'; x.font = '500 20px ' + F; x.fillText('مطبخ عهد · ' + dshow(today()), W / 2, H - 24);
-  brk.push(y); c.brk = brk; if (hy) c.rep = { y: hy, h: 44, from: hy, to: tto || y };
+  brk.push(y); c.brk = brk; if (hy) c.rep = { y: hy, h: kk(44), from: hy, to: tto || y };
   return c;
 }
 function ownTotLines(i, u) { var a = []; if (i || !u) a.push(ownNum(i, 'ils')); if (u) a.push(ownNum(u, 'usd')); return a; }
