@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.248';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.249';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4871,7 +4871,8 @@ function ownCanvas(D, o) {
     T.push({ k: 'gap' });
   }
   if (o.bal && D.recs.length) {
-    var bc = [['acc', 'الحساب', 0, 'r'], ['op', 'أول الفترة', kk(122), 'c'], ['in', 'وارد', kk(112), 'c'], ['out', 'صرف', kk(112), 'c'], ['xa', 'تحويل وجرد', kk(112), 'c'], ['cl', 'آخر الفترة', kk(122), 'c']].map(function (z) { return { k: z[0], t: z[1], w: z[2] || IN - 10 * 6 - kk(122) - kk(112) * 3 - kk(122), al: z[3] }; });
+    var hasXa = D.recs.some(function (r) { return r.x + r.adj; });
+    var bc = [['acc', 'الحساب', kk(150), 'r'], ['op', 'أول الفترة', kk(110), 'c'], ['in', 'وارد', kk(104), 'c'], ['out', 'صرف', kk(104), 'c']].concat(hasXa ? [['xa', 'تحويل وجرد', kk(104), 'c']] : [], [['cl', 'آخر الفترة', kk(110), 'c']]).map(function (z) { return { k: z[0], t: z[1], w: z[2], al: z[3] }; });
     bar('الأرصدة', ''); table(bc, D.recs.map(function (r) { return { k: 'row', c: { acc: ownRecName(r), op: ownNum(r.open, r.cur), 'in': r.inn ? ownNum(r.inn, r.cur) : '', out: r.out ? ownNum(r.out, r.cur) : '', xa: r.x + r.adj ? ownNum(r.x + r.adj, r.cur) : '', cl: ownNum(r.close, r.cur) }, tn: { 'in': 'ok', out: 'bad', cl: r.close < 0 ? 'bad' : 'b', xa: r.x + r.adj < 0 ? 'bad' : '' } }; }), false); T.push({ k: 'gap' });
   }
   if (o.cat) ownTypes(D, o).forEach(function (s, si) {
