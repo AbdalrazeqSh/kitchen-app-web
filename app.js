@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.255';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.256';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -586,6 +586,20 @@ function fStateGrid(items, states) {
     return { isHead: false, isCell: true, label: it[1], st: states[idx][1], gc: 'auto', bg: c[0], fg: c[1], bd: c[2], dim: cur === 'off' ? '.8' : '1', go: function () { fset(it[0], states[(idx + 1) % states.length][0]); } };
   });
   return f;
+}
+/* ترتيب قابل للتعديل لأي قائمة أقسام (ملخص المتابعة، الملخص المالي...): النص المحفوظ مفاتيح مفصولة بفواصل؛ الجديد يبقى في موضعه الأصلي بعد المعروف؛ ordSheet يفتح نافذة الترتيب بضغط الصف فيصعد خطوة (الأول يذهب للآخر) */
+var ORD_REG = {};
+function ordKeys(keys, str) { var a = String(str || '').split(',').filter(function (k) { return keys.indexOf(k) >= 0; }), r = []; a.concat(keys).forEach(function (k) { if (r.indexOf(k) < 0) r.push(k); }); return r; }
+function ordSort(list, str, kf) { var ks = ordKeys(list.map(kf), str); return list.slice().sort(function (a, b) { return ks.indexOf(kf(a)) - ks.indexOf(kf(b)); }); }
+function ordUp(id, k) { var g = ORD_REG[id], cur = ordKeys(g.keys().map(function (z) { return z[0]; }), S.settings[g.key]), i = cur.indexOf(k); cur.splice(i, 1); cur.splice(i === 0 ? cur.length : i - 1, 0, k); S.settings[g.key] = cur.join(','); save(); render(); }
+function ordSheet(sh) {
+  if (sh.t !== 'ord' || !ORD_REG[sh.id]) return null;
+  var g = ORD_REG[sh.id], ks = g.keys(), cur = ordKeys(ks.map(function (z) { return z[0]; }), S.settings[g.key]), f = fStateGrid([], [['1', 'ظاهر'], ['0', 'مخفي']]);
+  f.legend = []; f.hasLegend = false;
+  f.cells = [{ isHead: true, isCell: false, label: 'اضغط القسم ليصعد خطوة (الأول يذهب إلى آخر القائمة)', go: noop, gc: '1 / -1', bg: 'transparent', fg: '#5B6660', bd: 'transparent', st: '' }].concat(cur.map(function (k, i) {
+    var z = ks.filter(function (q) { return q[0] === k; })[0], on = z[2] !== false; return { isHead: false, isCell: true, label: (i + 1) + ' · ' + z[1], st: '', gc: '1 / -1', bg: on ? '#E3F0E8' : '#F1F3F0', fg: on ? '#14563A' : '#8A948E', bd: on ? '#BFD9C8' : '#E1E5E0', dim: on ? '1' : '.8', go: function () { ordUp(sh.id, k); } };
+  }));
+  return { title: g.title, fields: [f], ft: { label: 'رجوع', ok: true, go: function () { shut(); } } };
 }
 function fQuick(k, label, arr) {
   var cur = num(k);
@@ -1920,7 +1934,7 @@ function imgSheet(sh) {
   if (sh.t !== 'imgp' || !IMGP) return null;
   var g = IMGP;
   return { title: g.title, sub: 'هكذا ستصل الصورة', fields: [fPhotoView(g.url)],
-    acts: g.cv ? [X({ title: 'PDF', icon: 'i-doc', go: function () { var pn = g.name.replace(/\.png$/, '.pdf'); deliverFile(pn, u8b64(pdfFromCanvas(g.cv)), 'application/pdf', g.title, g.text).catch(function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); }); } })] : [],
+    acts: g.cv ? [X({ title: 'ملف PDF', icon: 'i-doc', go: function () { var pn = g.name.replace(/\.png$/, '.pdf'); deliverFile(pn, u8b64(pdfFromCanvas(g.cv)), 'application/pdf', g.title, g.text).catch(function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); }); } })] : [],
     ft: { label: 'مشاركة', ok: true, go: function () { deliverFile(g.name, g.url.split(',')[1], 'image/png', g.title, g.text).catch(function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); }); } },
     ft2: { label: 'تنزيل', go: function () { saveFile(g.name, g.url.split(',')[1], 'image/png', g.title).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } } };
 }
@@ -3758,7 +3772,7 @@ function pgReports() {
   bl.push(B('paper', { pap: repDoc(k) }));
   bl.push(B('btns', { items: [X({ label: k === 'workers' ? 'داخلي: بلا مشاركة' : 'مشاركة', icon: 'i-send', on: k !== 'workers', go: function () { if (k === 'workers') say('كشف العمال داخلي ولا يُرسل'); else exportReport(k, 'share'); } })] }));
   if (k !== 'workers') bl.push(B('btns', { items: [X({ label: 'خيارات التقرير', icon: 'i-sliders', go: function () { var f = {}; RO[k].forEach(function (a) { f[a[0]] = roV(k, a[0]); }); f.order = secOrder(k).join(','); openSh({ t: 'repOpt', k: k }, f); } })] }));
-  bl.push(B('btns', { items: [X({ label: 'PDF', icon: 'i-send', go: function () { exportReport(k, 'sharepdf'); } }), X({ label: 'تنزيل PDF', icon: 'i-download', go: function () { exportReport(k, 'pdf'); } })] }));
+  bl.push(B('btns', { items: [X({ label: 'مشاركة PDF', icon: 'i-send', go: function () { exportReport(k, 'sharepdf'); } }), X({ label: 'تنزيل PDF', icon: 'i-download', go: function () { exportReport(k, 'pdf'); } })] }));
   bl.push(B('btns', { items: [X({ label: 'تنزيل صورة', icon: 'i-download', go: function () { exportReport(k, 'png'); } }), X({ label: 'نسخ النص', icon: 'i-copy', go: function () { copyReport(k); } })] })); /* صفّان متساويان: لا التفاف متفاوت لأربعة أزرار في صف (جولة المفتّش 2026-11-28) */
   if (k === 'stock' || k === 'wfp') bl.push(B('btns', { items: [X({ label: 'تغيير دورة تقرير المخزون', icon: 'i-clock', go: function () { openSh({ t: 'stockEvery' }, { n: String(S.settings.stockEvery || 3) }); } })] }));
   var di = dayInfo();
@@ -4042,8 +4056,8 @@ function stmtOptsSheet(sh) {
   if (!i.all) fl.push(fTri('stAll', 'تطبيق الخيارات على', [['0', 'هذه الجهة'], ['1', 'كل الجهات']]));
   var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); };
   return { title: 'معاينة كشف ' + i.name, fields: fl,
-    acts: [X({ title: 'PDF', icon: 'i-doc', go: function () { deliverFile(nm.replace(/\.png$/, '.pdf'), u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
-      X({ title: 'PDF للطباعة', icon: 'i-doc', go: function () { deliverFile(nm.replace(/\.png$/, '-للطباعة.pdf'), u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+    acts: [X({ title: 'ملف PDF', icon: 'i-doc', go: function () { deliverFile(nm.replace(/\.png$/, '.pdf'), u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+      X({ title: 'طباعة', icon: 'i-print', go: function () { deliverFile(nm.replace(/\.png$/, '-للطباعة.pdf'), u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'تنزيل صورة', icon: 'i-down', go: function () { saveFile(nm, url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } })],
     ft: { label: 'مشاركة', ok: true, go: function () { stSaveOpts(i); deliverFile(nm, url.split(',')[1], 'image/png', ttl, '').then(function () { S.settings.stmtSent = S.settings.stmtSent || {}; S.settings.stmtSent[stKey(i, ym)] = Date.now(); audit('إرسال كشف «' + i.name + '» ' + (ym === 'all' ? '' : monthLabel(ym))); mutated(''); }, fail); } },
     ft2: { label: 'رجوع', go: function () { stSaveOpts(i); setState({ sh: { t: i.all ? 'stAll' : 'stmt', id: i.id }, form: { m: ym }, q: '' }); mutated('حُفظت خيارات الكشف'); } } };
@@ -4064,7 +4078,7 @@ function stmtAllSheet(sh) {
   return { title: 'كشف حساب كل الجهات', sub: stmtSub(ALLI, ym), fields: [fChips('m', 'الشهر', ms.map(function (m) { return [m, monthLabel(m)]; }).concat([['all', 'الكل']])), fSeg('sv', 'شكل الكشف عند المشاركة', [['full', 'مفصّل بالمواد'], ['sum', 'مختصر (جهة بسطر)']])],
     rows: rows, note: { text: 'يجمع كشوف الجهات في ورقة واحدة بأرقامها نفسها. اضغط جهة لفتح كشفها، أو شارك الكشف المجمّع.', tone: 'info' },
     ft: { label: 'مشاركة الكشف', ok: true, go: function () { stOptsOpen(ALLI, ym, fv('sv')); } },
-    ft3: { label: 'PDF للطباعة', go: function () { stPrintPdf(ALLI, ym, fv('sv')); } },
+    ft3: { label: 'طباعة', go: function () { stPrintPdf(ALLI, ym, fv('sv')); } },
     ft2: { label: 'خيارات الكشف', go: function () { stOptsOpen(ALLI, ym, fv('sv')); } } };
 }
 function stmtSheet(sh) {
@@ -4091,7 +4105,7 @@ function stmtSheet(sh) {
     rows: rows, note: nt,
     ft: { label: 'مشاركة الكشف', ok: true, go: function () { stOptsOpen(i, ym, fv('sv')); } },
     ft2: { label: 'خيارات الكشف', go: function () { stOptsOpen(i, ym, fv('sv')); } },
-    ft3: { label: 'PDF للطباعة', go: function () { stPrintPdf(i, ym, fv('sv')); } } };
+    ft3: { label: 'طباعة', go: function () { stPrintPdf(i, ym, fv('sv')); } } };
 }
 /* PDF للطباعة (A4، تُقطع عند حدود الكتل) من نافذة الكشف مباشرة لكل جهة وللكشف المجمّع، بالخيارات المحفوظة */
 function stPrintPdf(i, ym, sv) {
@@ -4402,6 +4416,7 @@ function fsCatKids(D, c, o) { /* بنود الفئة: أكبر 4 بيانات و
   if (rest.length) top.push({ k: 'أخرى (' + rest.length + ')', n: rest.reduce(function (s, z) { return s + z.n; }, 0), ils: r2(rest.reduce(function (s, z) { return s + z.ils; }, 0)), usd: r2(rest.reduce(function (s, z) { return s + z.usd; }, 0)) });
   return top.map(function (z) { var a2 = fsAmt(o, z.ils, z.usd); return { k: 'row', kid: true, l: z.k, s: pl(z.n, 'حركة واحدة', 'حركتان', 'حركات'), v: a2.v, v2: a2.s, dir: c.dir, tone: c.dir === 'in' ? 'ok' : 'bad' }; });
 }
+ORD_REG.fs = { key: 'fsOrd', title: 'ترتيب أقسام الملخص', keys: function () { var o = fsOpt(); return FS_BL.map(function (z) { return [z[0], z[1], o[z[0]]]; }); } };
 function fsBlocks(ym, o) {
   var D = finData(ym), t = D.T, rt = lastRate(), bl = [];
   var CI = { pay: 'i-users', kb: 'i-truck', buy: 'i-box', move: 'i-truck', rent: 'i-home', misc: 'i-list', sales: 'i-wallet', inst: 'i-shield', oth: 'i-plus', adj: 'i-check' };
@@ -4436,7 +4451,7 @@ function fsBlocks(ym, o) {
   bl.push({ k: 'top', t: 'أكبر المصروفات', n: '', empty: D.parties.length ? '' : 'لا صرف', rows: D.parties.slice(0, nTop).map(function (p) { var a = fsAmt(o, p.v.ils, p.v.usd); return { k: 'row', hid: 'p:' + p.k, l: p.k, s: pl(p.v.n, 'حركة واحدة', 'حركتان', 'حركات'), v: sg('out', a.v), v2: a.s, dir: 'out', tone: 'bad' }; }) });
   /* المستحقات الآن */
   bl.push({ k: 'due', t: 'المستحقات الآن', n: '', rows: [{ k: 'row', hid: 'd:inst', ic: 'i-truck', icT: 'info', l: 'مستحق لك من الجهات', s: 'بحسب كشوف الحساب', v: money(oweInst()), go: { t: 'kOweI' } }, { k: 'row', hid: 'd:work', ic: 'i-users', icT: 'warn', l: 'عليك للعمال', s: 'أرصدة العمال المستحقة', v: money(oweWork()), go: { t: 'kOweW' } }] });
-  return bl;
+  return ordSort(bl, S.settings.fsOrd, function (b) { return b.k; });
 }
 /* المحتوى المصدَّر: الكتل الظاهرة وبنودها الظاهرة فقط؛ الكتلة بلا أسطر وبلا إجمالي تسقط */
 function fsRows(ym, o) {
@@ -4461,7 +4476,7 @@ function fsText(ym, o) {
 function pgFinSum() {
   var ym = A.fsm || today().slice(0, 7), o = fsOpt(), ms = finMonths(), bl = [], ed = !!A.fsEdit, D0 = finData(ym), t = D0.T;
   bl.push(B('chips', { scroll: true, items: ms.slice(0, 12).map(function (m) { return X({ label: monthLabel(m), on: ym === m, go: function () { setState({ fsm: m }); } }); }).concat([X({ label: 'الكل', on: ym === 'all', go: function () { setState({ fsm: 'all' }); } })]) }));
-  bl.push(B('acts', { items: [X({ title: 'مشاركة', icon: 'i-send', go: function () { shareFin(ym); } }), X({ title: ed ? 'تم' : 'تخصيص', icon: ed ? 'i-check' : 'i-pencil', go: function () { setState({ fsEdit: !ed }); } })] }));
+  bl.push(B('acts', { items: [X({ title: 'مشاركة', icon: 'i-send', go: function () { shareFin(ym); } }), X({ title: ed ? 'تم' : 'تخصيص', icon: ed ? 'i-check' : 'i-pencil', go: function () { setState({ fsEdit: !ed }); } }), X({ title: 'ترتيب', icon: 'i-list', go: function () { openSh({ t: 'ord', id: 'fs' }); } })] }));
   if (ed) bl.push(B('note', { tone: 'info', icon: 'i-pencil', text: 'اضغط بندًا لإخفائه أو إظهاره' }));
   var items = [], flush = function () { if (items.length) bl.push(B('rows', { all: true, items: items })); items = []; };
   var flip = function (k) { return function () { fsSet(k, o[k] ? '0' : '1'); render(); }; };
@@ -4826,11 +4841,15 @@ function ownMvTxt(m, o) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0;
 function ownFileName(R, o) { return fnName([OWN_TTL, R.from, R.to, ''], ''); }
 function ownSetOrd(o, k) { var a = o.ord.slice(), i = a.indexOf(k); a.splice(i, 1); a.splice(i === 0 ? a.length : i - 1, 0, k); fset('ord', a.join(',')); }
 /* ترتيب الأعمدة: كل خلية تحمل رقمها (١ أقصى اليمين)؛ الضغط يقدّمها خانة نحو اليمين، والأولى تذهب لآخر القائمة؛ الأعمدة المخفية معتّمة */
+ORD_REG.own = { key: 'ownSec', title: 'ترتيب أقسام الكشف', keys: function () { var o = ownOpts(); return [['mv', 'الحركات', o.mv], ['bal', 'الأرصدة', o.bal], ['cat', 'حسب النوع', o.cat]]; } };
 function fOwnOrd(o) {
   var f = fStateGrid([], [['1', 'ظاهر'], ['0', 'مخفي']]), shown = ownCols(o);
   f.legend = []; f.hasLegend = false; f.cells = [{ isHead: true, isCell: false, label: 'ترتيب الأعمدة (الضغط يقدّم العمود نحو اليمين)', go: noop, gc: '1 / -1', bg: 'transparent', fg: '#5B6660', bd: 'transparent', st: '' }].concat(o.ord.map(function (k, i) {
     var on = shown.indexOf(k) >= 0; return { isHead: false, isCell: true, label: (i + 1) + ' · ' + OWN_COLS[k], st: '', gc: 'auto', bg: on ? '#E3F0E8' : '#F1F3F0', fg: on ? '#14563A' : '#8A948E', bd: on ? '#BFD9C8' : '#E1E5E0', dim: on ? '1' : '.8', go: function () { ownSetOrd(o, k); } };
   }));
+  var og = ORD_REG.own, oc = ordKeys(['mv', 'bal', 'cat'], S.settings.ownSec), ok = og.keys();
+  f.cells.push({ isHead: true, isCell: false, label: 'ترتيب الأقسام (الضغط يصعّد القسم)', go: noop, gc: '1 / -1', bg: 'transparent', fg: '#5B6660', bd: 'transparent', st: '' });
+  oc.forEach(function (k, i) { var z = ok.filter(function (q) { return q[0] === k; })[0], on = z[2] !== false; f.cells.push({ isHead: false, isCell: true, label: (i + 1) + ' · ' + z[1], st: '', gc: 'auto', bg: on ? '#E3F0E8' : '#F1F3F0', fg: on ? '#14563A' : '#8A948E', bd: on ? '#BFD9C8' : '#E1E5E0', dim: on ? '1' : '.8', go: function () { ordUp('own', k); } }); });
   return f;
 }
 function ownSheet(sh) {
@@ -4846,8 +4865,8 @@ function ownSheet(sh) {
     fOwnOrd(o)
   ];
   return { title: OWN_TTL, fields: fl,
-    acts: [X({ title: 'PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
-      X({ title: 'PDF للطباعة', icon: 'i-doc', go: function () { deliverFile(nm + '-للطباعة.pdf', u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+    acts: [X({ title: 'ملف PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+      X({ title: 'طباعة', icon: 'i-print', go: function () { deliverFile(nm + '-للطباعة.pdf', u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { saveFile(nm + '.png', url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } }),
       X({ title: 'نسخ النص', icon: 'i-list', go: function () { copyText(ownText(D, o), 'نُسخ الكشف'); } })],
     ft: { label: 'مشاركة', ok: R.from <= R.to && R.to <= today(), go: function () { ownSaveOpts(); deliverFile(nm + '.png', url.split(',')[1], 'image/png', ttl, '').catch(fail); } },
@@ -4857,13 +4876,20 @@ function ownText(D, o) {
   o = o || ownOpts();
   var L = [OWN_TTL, 'من ' + dshow(D.from) + ' إلى ' + dshow(D.to), ''];
   L.push('صافي الفترة: ' + ownNetTxt(D.N.i, 'ils') + (D.N.u ? ' · ' + ownNetTxt(D.N.u, 'usd') : ''), '');
+  var SEC = {}, s0 = L.length;
   if (o.mv) {
     var cols = ownCols(o), rows = ownLedger(D, o); L.push('الحركات (' + cols.map(function (k) { return OWN_COLS[k]; }).join(' | ') + ')');
     rows.forEach(function (r) { L.push(cols.map(function (k) { return k === 'in' ? (r.dir === 'in' ? ownNum(r.v, r.cur) : '-') : k === 'out' ? (r.dir === 'out' ? ownNum(r.v, r.cur) : '-') : k === 'note' ? r.n : k === 'date' ? r.d : k === 'acc' ? r.a : k === 'memo' ? (r.m || '-') : ownNum(r.rb, r.cur); }).join(' | ')); });
     L.push('الإجمالي: وارد ' + ownTot({ ils: D.P.i.inn, usd: D.P.u.inn }) + ' | صرف ' + ownTot({ ils: D.P.i.out, usd: D.P.u.out }), '');
   }
+  SEC.mv = L.splice(s0);
+  s0 = L.length;
   if (o.bal) { L.push('الأرصدة'); D.recs.forEach(function (r) { L.push(ownRecName(r) + ': أول الفترة ' + fTxt(r.cur, r.open) + ' · وارد ' + fTxt(r.cur, r.inn) + ' · صرف ' + fTxt(r.cur, r.out) + (r.x || r.adj ? ' · تحويل وجرد ' + fTxt(r.cur, r2(r.x + r.adj)) : '') + ' · آخر الفترة ' + fTxt(r.cur, r.close)); }); L.push(''); }
+  SEC.bal = L.splice(s0);
+  s0 = L.length;
   if (o.cat) ownTypes(D, o).forEach(function (s) { L.push(s.t + ' (الإجمالي ' + ownTot({ ils: s.ti, usd: s.tu }) + ')'); s.rows.forEach(function (g) { L.push(g.n + ' (' + g.q + '): ' + ownTot({ ils: g.i, usd: g.u })); }); L.push(''); });
+  SEC.cat = L.splice(s0);
+  ordKeys(['mv', 'bal', 'cat'], S.settings.ownSec).forEach(function (k) { L.push.apply(L, SEC[k] || []); });
   return L.join('\n').replace(/\n+$/, '');
 }
 /* لوحة الكشف: ترويسة، ثم الجداول الظاهرة؛ كل جدول عناوين أعمدة مرة واحدة، أعمدة الأرقام ضيقة بعرض أربع إلى خمس خانات وتتمركز، والبيان والملاحظة يأخذان الباقي ويلتفان؛ رأس جدول الحركات يتكرر في كل صفحة طباعة */
@@ -4878,6 +4904,7 @@ function ownCanvas(D, o) {
   var T = [];  /* قائمة العناصر المرسومة: {k:'bar'|'hdr'|'row'|'tot'|'gap'} */
   var bar = function (t, sub) { T.push({ k: 'bar', t: t, sub: sub || '', brk: 1 }); };
   var table = function (cols, rows, rep) { /* cols: [{k,t,w,al}] بترتيب اليمين لليسار */ T.push({ k: 'hdr', cols: cols, rep: rep });  rows.forEach(function (r) { r.cols = cols; r.rp = rep; T.push(r); }); };
+  var SEC = {}, s0 = T.length;
   if (o.mv) {
     var keys = ownCols(o), lw = layout(keys), cols = keys.map(function (k) { return { k: k, t: OWN_COLS[k], w: lw[k], al: NW[k] ? 'c' : 'r' }; }), rows = ownLedger(D, o);
     bar('الحركات', rows.length + ' حركة');
@@ -4890,11 +4917,13 @@ function ownCanvas(D, o) {
     else T.push({ k: 'note', t: 'لا حركات في هذه الفترة' });
     T.push({ k: 'gap' });
   }
+  SEC.mv = T.splice(s0); s0 = T.length;
   if (o.bal && D.recs.length) {
     var hasXa = D.recs.some(function (r) { return r.x + r.adj; });
     var bc = [['acc', 'الحساب', kk(150), 'r'], ['op', 'أول الفترة', kk(110), 'c'], ['in', 'وارد', kk(104), 'c'], ['out', 'صرف', kk(104), 'c']].concat(hasXa ? [['xa', 'تحويل وجرد', kk(104), 'c']] : [], [['cl', 'آخر الفترة', kk(110), 'c']]).map(function (z) { return { k: z[0], t: z[1], w: z[2], al: z[3] }; });
     bar('الأرصدة', ''); table(bc, D.recs.map(function (r) { return { k: 'row', c: { acc: ownRecName(r), op: ownNum(r.open, r.cur), 'in': r.inn ? ownNum(r.inn, r.cur) : '', out: r.out ? ownNum(r.out, r.cur) : '', xa: r.x + r.adj ? ownNum(r.x + r.adj, r.cur) : '', cl: ownNum(r.close, r.cur) }, tn: { 'in': 'ok', out: 'bad', cl: r.close < 0 ? 'bad' : 'b', xa: r.x + r.adj < 0 ? 'bad' : '' } }; }), false); T.push({ k: 'gap' });
   }
+  SEC.bal = T.splice(s0); s0 = T.length;
   if (o.cat) ownTypes(D, o).forEach(function (s, si) {
     var anyU = s.rows.some(function (g) { return g.u; }) || s.tu, tc = [{ k: 'n', t: 'التصنيف', w: 0, al: 'r' }, { k: 'q', t: 'الحركات', w: kk(76), al: 'c' }, { k: 'i', t: 'شيكل', w: kk(112), al: 'c' }].concat(anyU ? [{ k: 'u', t: 'دولار', w: kk(112), al: 'c' }] : []);
     tc[0].w = kk(250);
@@ -4902,6 +4931,8 @@ function ownCanvas(D, o) {
     bar(s.t + ' حسب النوع', ''); table(tc, s.rows.map(function (g) { return { k: 'row', c: { n: g.n, q: String(g.q), i: g.i ? ownNum(g.i, 'ils') : '', u: g.u ? ownNum(g.u, 'usd') : '' }, tn: { i: tone, u: tone } }; }), false);
     T.push({ k: 'tot', cols: tc, c: { n: 'إجمالي ' + s.t, i: s.ti ? ownNum(s.ti, 'ils') : '', u: s.tu ? ownNum(s.tu, 'usd') : '' }, tn: { i: tone, u: tone } }); T.push({ k: 'gap' });
   });
+  SEC.cat = T.splice(s0);
+  ordKeys(['mv', 'bal', 'cat'], S.settings.ownSec).forEach(function (k) { T = T.concat(SEC[k] || []); });
   /* قياس الارتفاعات */
   var rh = function (r) {
     if (r.k !== 'row') return r.k === 'hdr' ? kk(44) : r.k === 'bar' ? kk(56) : r.k === 'tot' ? ((ownMaxLines(r)) > 1 ? kk(82) : kk(52)) : r.k === 'gap' ? kk(26) : kk(50);
@@ -5036,7 +5067,7 @@ function achSheet(sh) {
     var R = achRange(), D = achData(R.from, R.to), cv = achCanvas(D), url = cv.toDataURL('image/png'), nm = fnName(['الإنجاز', R.from, R.to], ''), ttl = 'الإنجاز';
     var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); };
     return { title: 'الإنجاز', fields: [fPhotoView(url, true, true)],
-      acts: [X({ title: 'PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+      acts: [X({ title: 'ملف PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
         X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { saveFile(nm + '.png', url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } }),
         X({ title: 'نسخ النص', icon: 'i-list', go: function () { copyText(achText(D), 'نُسخ'); } })],
       ft: { label: 'مشاركة', ok: true, go: function () { deliverFile(nm + '.png', url.split(',')[1], 'image/png', ttl, '').catch(fail); } } };
@@ -5055,6 +5086,7 @@ function wrMeetKey(f, t) { return f + '|' + t; }
 /* ملاحظة لكل كتلة (المالك 2026-11-30: «الملاحظات تكون مع كل قسم بأيقونة») تُحفظ لكل فترة في `wrNote` وتدخل المخرجات إن كُتبت فقط */
 function wrNoteGet(D, bk) { return (((S.settings.wrNote || {})[wrMeetKey(D.from, D.to)] || {})[bk] || '').trim(); }
 function wrMeet(D) { return (S.settings.wrMeet || {})[wrMeetKey(D.from, D.to)] || {}; }
+ORD_REG.wr = { key: 'wrOrd', title: 'ترتيب أقسام الملخص', keys: function () { var o = wrOpt(); return WR_BL.filter(function (z) { return z[0] !== 'usd' && z[0] !== 'cmp'; }).map(function (z) { return [z[0], z[1], o[z[0]]]; }); } };
 function wrHidden(k) { var v = (S.settings.wrHide || {})[k]; return v === '1' || (v == null && k === 'rk:stk'); }
 function wrToggleHide(k) { S.settings.wrHide = S.settings.wrHide || {}; S.settings.wrHide[k] = wrHidden(k) ? '0' : '1'; save(); render(); }
 function wrOpt() {
@@ -5234,7 +5266,7 @@ function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتل
   var mt = wrMeet(D), MR = [{ k: 'sec', t: 'ملاحظات', c: '#243C8F', n: '' }];
   WR_MT.forEach(function (z) { MR.push({ k: 'memo', mk: z[0], l: z[1], c: z[2], ph: z[3], t: (mt[z[0]] || '').trim() }); });
   BL.push({ k: 'meet', rows: MR }); /* تظهر دائمًا في الشاشة للكتابة؛ الفارغ منها لا يدخل الصورة والنص */
-  return BL;
+  return ordSort(BL, S.settings.wrOrd, function (b) { return b.k; });
 }
 function wrRows(D, o) { /* المحتوى كله أسطرًا: تعتمده الشاشة والنص والصورة معًا فلا يختلف بينها شيء؛ الكتلة المخفية لا تدخل */
   var S1 = []; wrBlocks(D, o).forEach(function (b) { if (!o[b.k]) return; var rs = b.rows.filter(function (r) { return !(r.br && o['b' + r.br] === false) && !(r.hid && wrHidden(r.hid)) && !((r.k === 'memo' || r.k === 'bnote') && !r.t); }).map(function (r) { return r.k === 'kpi' ? Object.assign({}, r, { t: r.t.filter(function (z) { return !wrHidden('kpi:' + z[0]); }) }) : r; }).filter(function (r) { return !(r.k === 'kpi' && !r.t.length); }); if (rs.length === 1 && rs[0].k === 'sec' && b.rows.length > 1) return; S1 = S1.concat(rs); });
@@ -5338,7 +5370,7 @@ function wrTone(t) { return t === 'bad' ? 'bad' : t === 'warn' ? 'warn' : t === 
 function pgWrep() {
   var R = wrRange(), D = wrData(R.from, R.to), o = wrOpt(), bl = [], PR = wrPresets(), isP = PR.some(function (p) { return R.from === p[1] && R.to === p[2]; });
   bl.push(B('chips', { scroll: true, items: PR.map(function (p) { return X({ label: p[0], on: R.from === p[1] && R.to === p[2], go: function () { wrSetRange(p[1], p[2]); } }); }).concat([X({ label: 'من / إلى', icon: 'i-calendar', on: !isP, go: function () { openSh({ t: 'wrp' }, { from: R.from, to: R.to }); } })]) }));
-  bl.push(B('acts', { items: [X({ title: 'مشاركة', icon: 'i-send', go: function () { openSh({ t: 'wrs' }); } })] }));
+  bl.push(B('acts', { items: [X({ title: 'مشاركة', icon: 'i-send', go: function () { openSh({ t: 'wrs' }); } }), X({ title: 'ترتيب', icon: 'i-list', go: function () { openSh({ t: 'ord', id: 'wr' }); } })] }));
   var items = [], flush = function () { if (items.length) bl.push(B('rows', { all: true, items: items })); items = []; };
   var VB = ['#E8F1EB', '#FFF1D0', '#FDEBE9'], TT = { hd: 'الحكم العام', kpi: 'الأرقام الرئيسية', bars: 'رسم القدور اليومي' };
   var flip = function (k) { return function () { wrSetOpt(k, o[k] ? '0' : '1'); render(); }; };
@@ -5400,8 +5432,8 @@ function wrSheet(sh) {
     var ww = (fv('ww') || '').trim();
     if (ww !== o.who) { S.settings.wrOpt = S.settings.wrOpt || {}; S.settings.wrOpt.who = ww; save(); }
     return { title: 'ملخص المتابعة', fields: [fPhotoView(url, true, true), fText('ww', 'المستلم', 'الاسم') ],
-      acts: [X({ title: 'PDF للطباعة', icon: 'i-doc', go: function () { deliverFile(nm + '-للطباعة.pdf', u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
-        X({ title: 'PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+      acts: [X({ title: 'طباعة', icon: 'i-print', go: function () { deliverFile(nm + '-للطباعة.pdf', u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+        X({ title: 'ملف PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
         X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { saveFile(nm + '.png', url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } }),
         X({ title: 'نسخ النص', icon: 'i-list', go: function () { copyText(wrText(D, o), 'نُسخ'); } })],
       ft: { label: 'مشاركة', ok: true, go: function () { deliverFile(nm + '.png', url.split(',')[1], 'image/png', ttl, '').catch(fail); } }, ft2: { label: 'رجوع', go: function () { shut(); } } };
@@ -7226,7 +7258,7 @@ function shDesc() {
       break;
     }
     case 'search': R = searchSheet(); break;
-    default: R = moneySheet(sh) || ownSheet(sh) || achSheet(sh) || wrSheet(sh) || orderSheet(sh) || daySheet(sh) || assetSheet(sh) || adminSheet(sh) || calSheet(sh) || padSheet(sh) || repSheet(sh) || safeSheet(sh) || photoSheet(sh) || gwSheet(sh) || wsmsSheet(sh) || imgSheet(sh) || initSheet(sh) || fixSheet(sh) || finSheet(sh) || kdetSheet(sh) || smartSheet(sh) || wstSheet(sh) || batchxSheet(sh) || extSheet(sh) || syncSheet(sh) || smsSheet(sh) || smsxSheet(sh) || { title: '' };
+    default: R = ordSheet(sh) || moneySheet(sh) || ownSheet(sh) || achSheet(sh) || wrSheet(sh) || orderSheet(sh) || daySheet(sh) || assetSheet(sh) || adminSheet(sh) || calSheet(sh) || padSheet(sh) || repSheet(sh) || safeSheet(sh) || photoSheet(sh) || gwSheet(sh) || wsmsSheet(sh) || imgSheet(sh) || initSheet(sh) || fixSheet(sh) || finSheet(sh) || kdetSheet(sh) || smartSheet(sh) || wstSheet(sh) || batchxSheet(sh) || extSheet(sh) || syncSheet(sh) || smsSheet(sh) || smsxSheet(sh) || { title: '' };
   }
   return R;
 }
