@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.249';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.250';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4879,7 +4879,7 @@ function ownCanvas(D, o) {
     var anyU = s.rows.some(function (g) { return g.u; }) || s.tu, tc = [{ k: 'n', t: 'التصنيف', w: 0, al: 'r' }, { k: 'q', t: 'الحركات', w: kk(76), al: 'c' }, { k: 'i', t: 'شيكل', w: kk(112), al: 'c' }].concat(anyU ? [{ k: 'u', t: 'دولار', w: kk(112), al: 'c' }] : []);
     tc[0].w = kk(250);
     var tone = s.dir === 'in' ? 'ok' : 'bad';
-    bar('حسب النوع · ' + s.t, ''); table(tc, s.rows.map(function (g) { return { k: 'row', c: { n: g.n, q: String(g.q), i: g.i ? ownNum(g.i, 'ils') : '', u: g.u ? ownNum(g.u, 'usd') : '' }, tn: { i: tone, u: tone } }; }), false);
+    bar(s.t + ' حسب النوع', ''); table(tc, s.rows.map(function (g) { return { k: 'row', c: { n: g.n, q: String(g.q), i: g.i ? ownNum(g.i, 'ils') : '', u: g.u ? ownNum(g.u, 'usd') : '' }, tn: { i: tone, u: tone } }; }), false);
     T.push({ k: 'tot', cols: tc, c: { n: 'إجمالي ' + s.t, i: s.ti ? ownNum(s.ti, 'ils') : '', u: s.tu ? ownNum(s.tu, 'usd') : '' }, tn: { i: tone, u: tone } }); T.push({ k: 'gap' });
   });
   /* قياس الارتفاعات */
