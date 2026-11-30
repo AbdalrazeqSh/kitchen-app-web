@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.254';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.255';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5166,7 +5166,7 @@ function wrHead(D) {
 }
 function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتلة مفتاح خيارها وأسطرها؛ الشاشة تعرض كتلها وتخفيها بالنقر على عنوانها والصورة والنص يأخذان الظاهر فقط */
   var BL = [], a = D.a, p = D.p;
-  var blk = function (k, rows) { if (rows.length) { if (k !== 'hd') rows = rows.concat([{ k: 'bnote', bk: k, t: wrNoteGet(D, k) }]); BL.push({ k: k, rows: rows }); } };
+  var blk = function (k, rows) { if (rows.length) { rows.forEach(function (r) { if (r.k === 'row' && !r.hid && !r.br && !r.ctl && !r.tot) r.hid = 'r:' + k + ':' + String(r.l).replace(/[\d.,]+/g, '#'); }); if (k !== 'hd') rows = rows.concat([{ k: 'bnote', bk: k, t: wrNoteGet(D, k) }]); BL.push({ k: k, rows: rows }); } };
   var h = wrHead(D); blk('hd', [{ k: 'verdict', lvl: h.lvl, l: h.l, t: h.t }]);
   var K = [], k = [['قدر', achNum(a.pots), wrDelta(a.pots, p.pots)]];
   k.push(['التكلفة التشغيلية للقدر', D.pc.per > 0 ? money(D.pc.per) : '—', D.pc.per > 0 ? wrDelta(D.pc.per, D.ppc.per, true) : { d: 0, t: '=', good: null }]);
@@ -5237,7 +5237,7 @@ function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتل
   return BL;
 }
 function wrRows(D, o) { /* المحتوى كله أسطرًا: تعتمده الشاشة والنص والصورة معًا فلا يختلف بينها شيء؛ الكتلة المخفية لا تدخل */
-  var S1 = []; wrBlocks(D, o).forEach(function (b) { if (!o[b.k]) return; var rs = b.rows.filter(function (r) { return !(r.br && o['b' + r.br] === false) && !(r.hid && wrHidden(r.hid)) && !((r.k === 'memo' || r.k === 'bnote') && !r.t); }); if (rs.length === 1 && rs[0].k === 'sec' && b.rows.length > 1) return; S1 = S1.concat(rs); });
+  var S1 = []; wrBlocks(D, o).forEach(function (b) { if (!o[b.k]) return; var rs = b.rows.filter(function (r) { return !(r.br && o['b' + r.br] === false) && !(r.hid && wrHidden(r.hid)) && !((r.k === 'memo' || r.k === 'bnote') && !r.t); }).map(function (r) { return r.k === 'kpi' ? Object.assign({}, r, { t: r.t.filter(function (z) { return !wrHidden('kpi:' + z[0]); }) }) : r; }).filter(function (r) { return !(r.k === 'kpi' && !r.t.length); }); if (rs.length === 1 && rs[0].k === 'sec' && b.rows.length > 1) return; S1 = S1.concat(rs); });
   return S1;
 }
 function wrText(D, o) {
@@ -5361,7 +5361,7 @@ function pgWrep() {
       }
       if (r.br && !cbOn) return;
       if (r.k === 'verdict') { flush(); bl.push(B('rows', { all: true, items: [X({ icon: 'i-alert', icTone: r.lvl === 0 ? 'ok' : r.lvl === 1 ? 'warn' : 'bad', title: r.l, sub: r.t, rbg: VB[r.lvl] })] })); }
-      else if (r.k === 'kpi') { flush(); for (var j = 0; j < r.t.length; j += 2) bl.push(B('kpi', { items: r.t.slice(j, j + 2).map(function (z) { return X({ label: z[0], value: z[1], endTone: z[3] || '', sub: !o.cmp ? '' : z[2].d ? (z[2].d > 0 ? '▲ ' : '▼ ') + z[2].t.replace(/^[+\u2212]/, '') + ' عن السابق' : (z[1] === '—' ? 'لا قدور' : 'كالسابق') }); }) })); }
+      else if (r.k === 'kpi') { flush(); var kv = r.t.filter(function (z) { return !wrHidden('kpi:' + z[0]); }), kh = r.t.filter(function (z) { return wrHidden('kpi:' + z[0]); }); for (var j = 0; j < kv.length; j += 2) bl.push(B('kpi', { items: kv.slice(j, j + 2).map(function (z) { return X({ label: z[0], value: z[1], nochev: true, endTone: z[3] || '', go: function () { wrToggleHide('kpi:' + z[0]); }, sub: !o.cmp ? '' : z[2].d ? (z[2].d > 0 ? '▲ ' : '▼ ') + z[2].t.replace(/^[+\u2212]/, '') + ' عن السابق' : (z[1] === '—' ? 'لا قدور' : 'كالسابق') }); }) })); kh.forEach(function (z) { items.push(X({ title: z[0], end: 'مخفي', icon: 'i-x', icTone: 'mute', go: function () { wrToggleHide('kpi:' + z[0]); } })); }); }
       else if (r.k === 'sec') items.push(X({ sect: true, title: r.t, end: r.n || '' }));
       else if (r.k === 'memo') items.push(X({ title: r.l, sub: r.t || r.ph, end: r.t ? '' : 'اكتب', endTone: r.t ? undefined : 'ok', icon: 'i-pencil', go: function () { A.form = {}; openSh({ t: 'wrm' }); } }));
       else if (r.k === 'bnote') items.push(X({ mini: !r.t, title: r.t || 'ملاحظة', sub: r.t ? 'ملاحظة' : '', end: r.t ? '' : 'اكتب', endTone: r.t ? undefined : 'ok', icon: 'i-pencil', icTone: r.t ? 'ok' : 'mute', go: function () { A.form = {}; openSh({ t: 'wrn', bk: r.bk }); } }));
