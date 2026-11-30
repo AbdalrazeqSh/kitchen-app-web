@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.239';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.240';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4831,11 +4831,11 @@ function achSheet(sh) {
 
 /* ===== 02w4-wrep.js ===== */
 /* ---------- ملخص المتابعة للمدير (المالك 2026-11-25): الإنجاز، الطبخ الخارجي، العمال، المخزن، المال؛ فترة من/إلى ومقارنة بالفترة السابقة ---------- */
-var WR_BL = [['hd', 'الحكم العام'], ['kpi', 'الأرقام الرئيسية'], ['ex', 'نقاط المتابعة'], ['bars', 'رسم القدور اليومي'], ['ext', 'الطبخ الخارجي'], ['risk', 'المتأخرات والمخاطر'], ['wk', 'العمال'], ['stk', 'المخزن'], ['mon', 'المال'], ['usd', 'صافي الدولار'], ['nx', 'الأسبوع القادم'], ['meet', 'ملاحظات الاجتماع'], ['cmp', 'المقارنة بالفترة السابقة']];
+var WR_BL = [['hd', 'الحكم العام'], ['kpi', 'الأرقام الرئيسية'], ['ex', 'نقاط المتابعة'], ['bars', 'رسم القدور اليومي'], ['ext', 'الطبخ الخارجي'], ['risk', 'المتأخرات والمخاطر'], ['wk', 'العمال'], ['stk', 'المخزن'], ['mon', 'المال'], ['usd', 'صافي الدولار'], ['nx', 'الأسبوع القادم'], ['meet', 'ملاحظات'], ['cmp', 'المقارنة بالفترة السابقة']];
 var WR_BR = [['in', 'الوارد'], ['out', 'المصروفات'], ['due', 'المستحقات الآن'], ['wdet', 'تفصيل العمال'], ['xfin', 'تكلفة الطبخ الخارجي'], ['xqty', 'مواد الطبخ الخارجي']];
 /* بنود قابلة للإخفاء كلًّا على حدة (جهة، رصيد، تنبيه): المفتاح `hid` في الصف؛ جهة مخفية تختفي من كل مواضعها؛ تنبيه المخزن مخفي افتراضيًا (إداريات) */
-/* ملاحظات الاجتماع (المالك 2026-11-30): ثلاثة حقول يكتبها هو لكل فترة (تعليق على الأرقام، قرارات، أولويات)؛ لا تُحسب من البيانات */
-var WR_MT = [['c', 'تعليق على الأرقام', '#243C8F', 'سبب الفرق الكبير أو ما يلزم شرحه'], ['d', 'قرارات الاجتماع', '#14563A', 'ما اتُّفق عليه ومن المسؤول'], ['p', 'الأولويات القادمة', '#8A5A00', 'ما سيُركَّز عليه بعد هذه الفترة']];
+/* الملاحظات (المالك 2026-11-30؛ «الاجتماع» شرحه لا اسم الواجهة: تُستعمل لأي مشاركة): ثلاثة حقول يكتبها هو لكل فترة (تعليق على الأرقام، قرارات، أولويات)؛ لا تُحسب من البيانات */
+var WR_MT = [['c', 'تعليق على الأرقام', '#243C8F', 'سبب الفرق الكبير أو ما يلزم شرحه'], ['d', 'قرارات', '#14563A', 'ما اتُّفق عليه ومن المسؤول'], ['p', 'الأولويات القادمة', '#8A5A00', 'ما سيُركَّز عليه بعد هذه الفترة']];
 function wrMeetKey(f, t) { return f + '|' + t; }
 function wrMeet(D) { return (S.settings.wrMeet || {})[wrMeetKey(D.from, D.to)] || {}; }
 function wrHidden(k) { var v = (S.settings.wrHide || {})[k]; return v === '1' || (v == null && k === 'rk:stk'); }
@@ -5012,7 +5012,7 @@ function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتل
     if (D.nextN) N1.push({ k: 'row', l: 'توريد قادم', v: dshow(D.nextD) + (D.nextN > 1 ? ' (+' + (D.nextN - 1) + ')' : '') });
     blk('nx', N1);
   }
-  var mt = wrMeet(D), MR = [{ k: 'sec', t: 'ملاحظات الاجتماع', c: '#243C8F', n: '' }];
+  var mt = wrMeet(D), MR = [{ k: 'sec', t: 'ملاحظات', c: '#243C8F', n: '' }];
   WR_MT.forEach(function (z) { MR.push({ k: 'memo', mk: z[0], l: z[1], c: z[2], ph: z[3], t: (mt[z[0]] || '').trim() }); });
   BL.push({ k: 'meet', rows: MR }); /* تظهر دائمًا في الشاشة للكتابة؛ الفارغ منها لا يدخل الصورة والنص */
   return BL;
@@ -5153,7 +5153,7 @@ function wrSheet(sh) {
     WR_MT.forEach(function (z) { if (A.form['m' + z[0]] == null) A.form['m' + z[0]] = cur[z[0]] || ''; });
     var nv = {}, ch = false; WR_MT.forEach(function (z) { nv[z[0]] = (fv('m' + z[0]) || '').trim(); if (nv[z[0]] !== (cur[z[0]] || '')) ch = true; });
     if (ch) { S.settings.wrMeet = S.settings.wrMeet || {}; S.settings.wrMeet[km] = nv; save(); }
-    return { title: 'ملاحظات الاجتماع', fields: WR_MT.map(function (z) { return fArea('m' + z[0], z[1], z[3]); }), ft: { label: 'رجوع', ok: true, go: function () { shut(); } } };
+    return { title: 'ملاحظات', fields: WR_MT.map(function (z) { return fArea('m' + z[0], z[1], z[3]); }), ft: { label: 'رجوع', ok: true, go: function () { shut(); } } };
   }
   if (sh.t === 'wrs') {
     var R = wrRange(), o = wrOpt(), D = wrData(R.from, R.to), cv = wrCanvas(D, o), url = cv.toDataURL('image/png'), nm = fnName(['ملخص المتابعة', R.from, R.to], ''), ttl = wrTitle(D);
