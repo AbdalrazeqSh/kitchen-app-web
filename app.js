@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.240';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.241';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5108,7 +5108,7 @@ function wrTone(t) { return t === 'bad' ? 'bad' : t === 'warn' ? 'warn' : t === 
 function pgWrep() {
   var R = wrRange(), D = wrData(R.from, R.to), o = wrOpt(), bl = [], PR = wrPresets(), isP = PR.some(function (p) { return R.from === p[1] && R.to === p[2]; });
   bl.push(B('chips', { scroll: true, items: PR.map(function (p) { return X({ label: p[0], on: R.from === p[1] && R.to === p[2], go: function () { wrSetRange(p[1], p[2]); } }); }).concat([X({ label: 'من / إلى', icon: 'i-calendar', on: !isP, go: function () { openSh({ t: 'wrp' }, { from: R.from, to: R.to }); } })]) }));
-  bl.push(B('acts', { items: [X({ title: 'إرسال للمدير', icon: 'i-send', go: function () { openSh({ t: 'wrs' }); } })] }));
+  bl.push(B('acts', { items: [X({ title: 'مشاركة', icon: 'i-send', go: function () { openSh({ t: 'wrs' }); } })] }));
   var items = [], flush = function () { if (items.length) bl.push(B('rows', { all: true, items: items })); items = []; };
   var VB = ['#E8F1EB', '#FFF1D0', '#FDEBE9'], TT = { hd: 'الحكم العام', kpi: 'الأرقام الرئيسية', bars: 'رسم القدور اليومي' };
   var flip = function (k) { return function () { wrSetOpt(k, o[k] ? '0' : '1'); render(); }; };
@@ -5161,7 +5161,7 @@ function wrSheet(sh) {
     if (A.form.ww == null) A.form.ww = o.who;
     var ww = (fv('ww') || '').trim();
     if (ww !== o.who) { S.settings.wrOpt = S.settings.wrOpt || {}; S.settings.wrOpt.who = ww; save(); }
-    return { title: 'ملخص المتابعة', fields: [fPhotoView(url, true, true), fText('ww', 'المرسَل إليه (يظهر في الزاوية)', 'المدير') ],
+    return { title: 'ملخص المتابعة', fields: [fPhotoView(url, true, true), fText('ww', 'المستلم', 'الاسم') ],
       acts: [X({ title: 'PDF للطباعة', icon: 'i-doc', go: function () { deliverFile(nm + '-للطباعة.pdf', u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
         X({ title: 'PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
         X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { saveFile(nm + '.png', url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } }),
