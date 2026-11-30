@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.236';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.237';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4897,9 +4897,9 @@ function wrData(from, to) {
   /* مؤشرات الإدارة: التكلفة التشغيلية / قدر = كل مصروفات الفترة (عمال، صيانة، نقل، تشغيل...) ÷ كل قدور الفترة؛ المواد مجانية فلا تدخل (المالك 2026-11-25)، وإنتاجية العمل (قدور لكل يوم عمل)، وصافي الفترة السابقة */
   /* الوارد والمصروفات مصنَّفة بنوعها، كل عملة بمبلغها (من أرصدتها وحدها فتطابق المجاميع) */
   D.rate = lastRate();
-  var cg = { in: {}, out: {} }; fmOn().forEach(function (m) { if (!wrIn(m.date, from, to)) return; var c = catOf(m); if (c === 'xfer' || c === 'adj') return; var g = cg[m.dir === 'in' ? 'in' : 'out'], o = g[c] = g[c] || { n: c === 'inst' ? 'من الطبخ الخارجي' : catName(c), i: 0, u: 0 }; if (m.cur === 'usd') o.u = r2(o.u + m.amt); else o.i = r2(o.i + m.amt); });
+  var cg = { in: {}, out: {} }; fmOn().forEach(function (m) { if (!wrIn(m.date, from, to)) return; var c = catOf(m); if (c === 'xfer' || c === 'adj') return; var g = cg[m.dir === 'in' ? 'in' : 'out'], o = g[c] = g[c] || { n: c === 'inst' ? 'من الطبخ الخارجي' : catName(c), i: 0, u: 0, ca: 0, cu: 0 }; if (m.cur === 'usd') { o.u = r2(o.u + m.amt); if (m.ils > 0) { o.ca = r2(o.ca + m.ils); o.cu = r2(o.cu + m.amt); } } else o.i = r2(o.i + m.amt); }); /* ca/cu: الدولار المكتوب له شيكل يُحسب في المكافئ بمبلغه الفعلي لا بآخر سعر (المالك 2026-11-30) */
   var cl = function (g) { return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return (b.i + b.u * (D.rate || 1)) - (a.i + a.u * (D.rate || 1)); }); };
-  D.cIn = cl(cg.in); D.cOut = cl(cg.out);
+  D.cIn = cl(cg.in); D.cOut = cl(cg.out); var sx = function (a, k) { return r2(a.reduce(function (z, o) { return z + o[k]; }, 0)); }; D.inCa = sx(D.cIn, 'ca'); D.inCu = sx(D.cIn, 'cu'); D.outCa = sx(D.cOut, 'ca'); D.outCu = sx(D.cOut, 'cu');
   var OP = ownData(pr.from, pr.to), opc = function (out, q) { return { c: r2(out), q: q, per: q > 0 ? r2(out / q) : 0 }; };
   /* كل مصروفات الفترة بالشيكل: الشيكل + الدولار (بسعره المسجَّل في الحركة أو آخر سعر صرف) */
   D.rate = lastRate(); var opAll = function (O) { return r2(O.T.outI + O.T.outU * D.rate); };
@@ -4963,15 +4963,15 @@ function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتل
   blk('stk', T1);
   var M1 = [{ k: 'sec', t: 'المال', c: '#14563A', n: '' }];
   var both = function (i, u) { var q = []; if (i) q.push(money(i)); if (u) q.push(usdTxt(u)); return q.join(' · '); };
-  var eqv = function (i, u) { return r2((i || 0) + (u || 0) * D.rt); };
-  var cv = function (o, eq) { return eq && o.u > 0 && D.rt > 0 ? money(eqv(o.i, o.u)) : both(o.i, o.u); };
-  var cat = function (title, arr, ti, tu, tone, det, eq, br) { /* المكافئ بالشيكل: الرقم البارز مكافئ واحد، والعملتان تحته إرشادًا خفيفًا */
+  var eqv = function (i, u, ca, cu) { return r2((i || 0) + (ca || 0) + ((u || 0) - (cu || 0)) * D.rt); };
+  var cv = function (o, eq) { return eq && o.u > 0 && D.rt > 0 ? money(eqv(o.i, o.u, o.ca, o.cu)) : both(o.i, o.u); };
+  var cat = function (title, arr, ti, tu, tone, det, eq, br, tca, tcu) { /* المكافئ بالشيكل: الرقم البارز مكافئ واحد، والعملتان تحته إرشادًا خفيفًا */
     var e = eq && tu > 0 && D.rt > 0;
-    M1.push({ k: 'row', l: title, v: e ? money(eqv(ti, tu)) : both(ti, tu) || money(0), tone: (ti || tu) ? tone : '', tot: 0, s: e ? both(ti, tu) : '', br: br });
+    M1.push({ k: 'row', l: title, v: e ? money(eqv(ti, tu, tca, tcu)) : both(ti, tu) || money(0), tone: (ti || tu) ? tone : '', tot: 0, s: e ? both(ti, tu) : '', br: br });
     if (det) arr.forEach(function (o) { var e2 = eq && o.u > 0 && D.rt > 0; M1.push({ k: 'row', l: o.n, v: cv(o, eq), s: e2 ? both(o.i, o.u) : '', sub: 1, br: br }); });
   };
-  cat('وارد الفترة', D.cIn, D.inI, D.inU, 'ok', o.din !== false, o.qin, 'in');
-  cat('مصروفات الفترة', D.cOut, D.outI, D.outU, 'bad', o.dout !== false, o.qout, 'out');
+  cat('وارد الفترة', D.cIn, D.inI, D.inU, 'ok', o.din !== false, o.qin, 'in', D.inCa, D.inCu);
+  cat('مصروفات الفترة', D.cOut, D.outI, D.outU, 'bad', o.dout !== false, o.qout, 'out', D.outCa, D.outCu);
   M1.push({ k: 'row', l: 'صافي الفترة', ctl: 'usd', v: wrNet(D.net), tone: D.net < 0 ? 'bad' : D.net > 0 ? 'ok' : '', tot: 1, s: (D.inU || D.outU) && D.rt > 0 ? 'وارد − مصروفات · الدولار بالشيكل' : 'وارد − مصروفات' });
   if (o.usd && (D.inU || D.outU)) M1.push({ k: 'row', l: 'صافي الفترة بالدولار', v: D.netU < 0 ? '⁦−' + usdTxt(-D.netU) + '⁩' : usdTxt(D.netU), tone: D.netU < 0 ? 'bad' : D.netU > 0 ? 'ok' : '', tot: 1 });
   M1.push({ k: 'sec', t: 'المستحقات الآن', c: '#14563A', n: '', sub: 1, br: 'due' });
