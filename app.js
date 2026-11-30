@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.233';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.234';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7282,6 +7282,9 @@ load().then(function () { runMigrations(); return mergeHistory(); }).then(mergeM
   if (P.App && P.App.addListener) P.App.addListener('backButton', onBack);
   phWire(); var rf = $('rfile'); if (rf) rf.addEventListener('change', function () { if (rf.files[0]) restoreFile(rf.files[0]); rf.value = ''; });
   window.addEventListener('online', render); window.addEventListener('offline', render);
+  /* الشاشة تبقى مضاءة ما دام التطبيق مفتوحًا (المالك 2026-11-30): قفل الشاشة `wakeLock` يُطلب عند البدء ويُعاد عند العودة للتطبيق وعند أول لمسة إن سقط */
+  (function () { var WL = null; function keep() { try { if (!navigator.wakeLock || WL || document.hidden) return; navigator.wakeLock.request('screen').then(function (l) { WL = l; l.addEventListener('release', function () { WL = null; }); }).catch(function () {}); } catch (e) {} }
+    keep(); document.addEventListener('visibilitychange', function () { if (!document.hidden) keep(); }); document.addEventListener('pointerdown', keep, true); })();
   window.__BOOTED = true; try { localStorage.removeItem('kitchen_upd_try'); } catch (e) {} // اكتمل البدء: الحزمة المحدَّثة سليمة
   setTimeout(function () { checkUpdate(); }, 4000);
 }).catch(function (er) { if (window.__UPD && !window.__BOOTED) { try { var u = JSON.parse(localStorage.getItem('kitchen_upd') || 'null'); if (u) localStorage.setItem('kitchen_upd_bad', u.ver); localStorage.removeItem('kitchen_upd'); localStorage.removeItem('kitchen_upd_try'); } catch (e2) {} location.reload(); return; } $('app').textContent = 'تعذّر تحميل البيانات: ' + er.message; });
