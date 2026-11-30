@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.242';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.243';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1273,7 +1273,7 @@ function calQa(o) {
 function calRow(o) {
   var e = o.e, sub = [o.t ? cTime(o.t) : 'طوال اليوم']; if (e.party) sub.push(e.party); if (e.rep) sub.push('يتكرر'); if (o.auto) sub.push('تلقائي');
   if (e.kind === 'event') return X({ icon: 'i-book', icTone: o.off < 0 ? 'mute' : 'info', title: e.title, sub: sub.join(' · '), tag: o.off < 0 ? 'جرى' : o.off === 0 ? 'اليوم' : 'قادم', tagTone: o.off < 0 ? 'mute' : 'info', chev: true, go: function () { openSh({ t: 'calEv', key: o.key }); }, lp: function () { calQa(o); } });
-  var late = !o.done && o.off < 0, tg = o.done ? ['تمّ', 'ok'] : late ? ['متأخر', 'bad'] : e.kind === 'pay' && e.amt ? [money(e.amt) + (e.dir === 'in' ? ' لنا' : ' علينا'), e.dir === 'in' ? 'ok' : 'warn'] : o.off === 0 ? ['اليوم', 'info'] : ['', 'mute'];
+  var late = !o.done && o.off < 0, tg = o.done ? ['تمّ', 'ok'] : late ? ['متأخر', 'bad'] : e.kind === 'pay' && e.amt ? [money(e.amt) + (e.dir === 'in' ? ' · قبض' : ' · دفع'), e.dir === 'in' ? 'ok' : 'warn'] : o.off === 0 ? ['اليوم', 'info'] : ['', 'mute'];
   return X({ icon: calKindIc(e.kind), icTone: o.done ? 'ok' : late ? 'bad' : e.kind === 'pay' ? 'warn' : 'info', title: e.title, sub: sub.join(' · '), tag: tg[0], tagTone: tg[1], chev: true, go: function () { openSh({ t: 'calEv', key: o.key }); }, lp: function () { calQa(o); } });
 }
 function calToday() {
@@ -1370,13 +1370,13 @@ function calSheet(sh) {
       var ced = sh.t === 'calEdit', ce = ced ? E.by(C.ev, sh.id) : null, cf = calFromForm(), fl = [], days = []; for (var di = 0; di < 7; di++) days.push([String(di), cLabel(di)]);
       fl.push(fText('title', 'العنوان', 'مثال: دفعة جهة أو توصيل طلبية'));
       fl.push(fChips('kind', 'النوع', [['task', 'مهمة'], ['pay', 'دفعة'], ['order', 'تسليم'], ['event', 'حدث']], cf.kind === 'event' ? 'الحدث علامة على ما جرى أو سيجري: لا يحتاج تنفيذًا ولا يظهر متأخرًا.' : ''));
-      if (cf.kind === 'pay') { fl.push(fText('party', 'الجهة', 'مثال: مداد الخير')); fl.push(fText('amt', 'المبلغ بالشيكل (اختياري)', '0', 'decimal')); fl.push(fSeg('dir', 'الاتجاه', [['in', 'لنا (نقبضها)', 'ok'], ['out', 'علينا (ندفعها)', 'bad']])); }
+      if (cf.kind === 'pay') { fl.push(fText('party', 'الجهة', 'مثال: مداد الخير')); fl.push(fText('amt', 'المبلغ بالشيكل (اختياري)', '0', 'decimal')); fl.push(fSeg('dir', 'الاتجاه', [['in', 'قبض', 'ok'], ['out', 'دفع', 'bad']])); }
       days.push(['other', 'تاريخ آخر…']); fl.push(fDD('dsel', 'اليوم', days)); if (fv('dsel') === 'other') { if (!fv('dtxt')) A.form.dtxt = today(); fl.push(fDate('dtxt', 'التاريخ', '', '')); }
       fl.push(fDD('t', 'الوقت', [['', 'بدون وقت'], ['08:00', '8 ص'], ['12:00', '12 ظ'], ['16:00', '4 م'], ['20:00', '8 م'], ['other', 'وقت آخر…']])); if (fv('t') === 'other') fl.push(fTime('tNew', 'الساعة'));
       fl.push(fChips('rep', 'التكرار', [['', 'لا يتكرر'], ['d', 'يوميًا'], ['w', 'أسبوعيًا'], ['m', 'شهريًا']])); fl.push(fDD('rem', 'التنبيه', [['none', 'بلا تنبيه'], ['at', 'وقت الموعد'], ['1h', 'قبله بساعة'], ['1d', 'قبله بيوم'], ['1d+at', 'قبله بيوم وفي الوقت']]));
       fl.push(fDD('who', 'يخص', calWhoList().map(function (p) { return [p.id, p.name]; }))); fl.push(fText('note', 'ملاحظة (اختياري)', ''));
       var cfr = cf.off != null ? calFires({ t: cf.t, rem: cf.rem }, cf.off) : [];
-      R = { tone: cf.kind === 'pay' ? (fv('dir') === 'in' ? 'in' : fv('dir') === 'out' ? 'out' : '') : '', toneTag: fv('dir') === 'in' ? 'لنا' : 'علينا', title: ced ? (cf.kind === 'event' ? 'تعديل الحدث' : 'تعديل الموعد') : cf.kind === 'event' ? 'حدث جديد' : 'موعد جديد', sub: cf.kind === 'event' ? 'علامة في الأجندة' : 'يُنبّه الشخص المختار على جهازه', fields: fl,
+      R = { tone: cf.kind === 'pay' ? (fv('dir') === 'in' ? 'in' : fv('dir') === 'out' ? 'out' : '') : '', toneTag: fv('dir') === 'in' ? 'قبض' : 'دفع', title: ced ? (cf.kind === 'event' ? 'تعديل الحدث' : 'تعديل الموعد') : cf.kind === 'event' ? 'حدث جديد' : 'موعد جديد', sub: cf.kind === 'event' ? 'علامة في الأجندة' : 'يُنبّه الشخص المختار على جهازه', fields: fl,
         note: { text: cf.off == null ? 'اختر اليوم لترى متى يصلك التنبيه' : cfr.length ? 'يصلك التنبيه: ' + cfr.join(' ، ') : 'بلا تنبيه', tone: cf.off == null ? 'info' : cfr.length ? 'ok' : 'info' },
         ft: { label: ced ? 'حفظ التعديل' : 'حفظ الموعد', ok: cf.title.length > 1 && cf.off != null && !cf.tBad && (cf.kind !== 'pay' || cf.party.length > 1), go: function () { doSaveEv(ced ? ce.id : ''); } } };
       break;
@@ -1386,7 +1386,7 @@ function calSheet(sh) {
       if (!co) { R = { title: 'الموعد', rows: [], empty: 'لم يعد في النطاق' }; break; }
       var cev = co.e, cr = [X({ title: 'الموعد', sub: co.t ? cTime(co.t) : 'طوال اليوم', tag: cLabel(co.off), tagTone: !co.done && co.off < 0 ? 'bad' : 'info' }),
         X({ title: 'التكرار', tag: cev.kind === 'event' ? 'لا يتكرر' : cev.rep === 'd' ? 'يوميًا' : cev.rep === 'w' ? 'أسبوعيًا' : cev.rep === 'm' ? 'شهريًا' : 'لا يتكرر', tagTone: 'mute' }), X({ title: 'التنبيه', sub: calFires(cev, co.off).join(' ، ') || 'بلا تنبيه' })];
-      if (cev.kind === 'pay') { cr.push(X({ title: 'الجهة', tag: cev.party, tagTone: 'mute' })); if (cev.amt) cr.push(X({ title: cev.dir === 'in' ? 'لنا' : 'علينا', tag: money(cev.amt), tagTone: cev.dir === 'in' ? 'ok' : 'warn' })); cr.push(X({ icon: 'i-wallet', icTone: 'mute', title: 'تسجيل الدفعة نفسها', sub: 'من الأرصدة', chev: true, go: function () { open('funds'); } })); }
+      if (cev.kind === 'pay') { cr.push(X({ title: 'الجهة', tag: cev.party, tagTone: 'mute' })); if (cev.amt) cr.push(X({ title: cev.dir === 'in' ? 'قبض' : 'دفع', tag: money(cev.amt), tagTone: cev.dir === 'in' ? 'ok' : 'warn' })); cr.push(X({ icon: 'i-wallet', icTone: 'mute', title: 'تسجيل الدفعة نفسها', sub: 'من الأرصدة', chev: true, go: function () { open('funds'); } })); }
       if (cev.note) cr.push(X({ title: 'ملاحظة', sub: cev.note }));
       if (!co.auto) {
         var pw = calWho(cev.who); cr.push(X({ title: 'يخص', tag: pw ? pw.name : '', tagTone: 'mute' }));
@@ -2036,7 +2036,7 @@ function pgFunds() {
     X({ title: 'تحويل', icon: 'i-send', go: function () { openSh({ t: 'fXfer' }, { from: ff || defFund(), to: '', cur: '', amt: '', got: '', dtxt: today() }); } }),
     X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'fCount', f: ff || defFund() }, { cur: '', cnt: '' }); } }),
     X({ title: 'الملخص', icon: 'i-list', go: function () { setState({ fsm: today().slice(0, 7) }); open('finsum'); } }),
-    X({ title: 'كشف حسابنا', icon: 'i-ledger', go: function () { ownOpen(); } })] }));
+    X({ title: OWN_TTL, icon: 'i-ledger', go: function () { ownOpen(); } })] }));
   /* آخر الحركات أولًا: للتأكد أنها سُجّلت، ومن أي رصيد */
   var all = movesDesc(fmOn(ff)), items = all.slice(0, n).map(function (m) { return moveRowX(m, !ff, true); });
   if (all.length > n) items.push(moreRow(Math.min(25, all.length - n), function () { setState({ fN: n + 25 }); }));
@@ -4019,7 +4019,7 @@ function stmtOptsSheet(sh) {
   fl.push(fArea('stTerms', 'الشروط وبيانات الدفع (لكل الجهات)', 'مثال: الدفع خلال 15 يومًا · حساب البنك … · للاستفسار …'));
   if (!i.all) fl.push(fTri('stAll', 'تطبيق الخيارات على', [['0', 'هذه الجهة'], ['1', 'كل الجهات']]));
   var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); };
-  return { title: 'معاينة كشف ' + i.name, sub: 'غيّر الخيارات فتتغير المعاينة، ثم شارك', fields: fl,
+  return { title: 'معاينة كشف ' + i.name, fields: fl,
     acts: [X({ title: 'PDF', icon: 'i-doc', go: function () { deliverFile(nm.replace(/\.png$/, '.pdf'), u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'PDF للطباعة', icon: 'i-doc', go: function () { deliverFile(nm.replace(/\.png$/, '-للطباعة.pdf'), u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'تنزيل صورة', icon: 'i-down', go: function () { saveFile(nm, url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } })],
@@ -4633,18 +4633,19 @@ function pgOwnSt() {
   return bl;
 }
 function ownPrev() { var R = ownRange(), d = S.settings.ownOpt || {}; openSh({ t: 'ownp' }, { from: R.from, to: R.to, sv: d.sv || 'full' }); }
-function ownFileName(R, o) { return fnName(['كشف-حسابنا', R.from, R.to, o.sv === 'sum' ? 'مختصر' : ''], ''); }
+var OWN_TTL = 'كشف حساب المطبخ'; /* عنوان الوثيقة في كل موضع (شاشة، صورة، PDF، نص، اسم ملف): اسم لا عبارة حديث («حسابنا») لأنه يُطبع ويُرسل (المالك 2026-11-30) */
+function ownFileName(R, o) { return fnName([OWN_TTL, R.from, R.to, o.sv === 'sum' ? 'مختصر' : ''], ''); }
 /* معاينة حية فوق الخيارات (تتغير الصورة مع كل تبديل) ثم مشاركة أو حفظ صورة أو PDF، كباقي الكشوف */
 function ownSheet(sh) {
   if (sh.t !== 'ownp') return null;
-  var R = ownRange(), o = ownOpts(), D = ownData(R.from, R.to), cv = ownCanvas(D, o), url = cv.toDataURL('image/png'), nm = ownFileName(R, o), ttl = 'كشف حسابنا';
+  var R = ownRange(), o = ownOpts(), D = ownData(R.from, R.to), cv = ownCanvas(D, o), url = cv.toDataURL('image/png'), nm = ownFileName(R, o), ttl = OWN_TTL;
   var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); };
   if (!fv('from')) A.form.from = R.from; if (!fv('to')) A.form.to = R.to;
   ['bal', 'ins', 'outs', 'xf', 'acc'].forEach(function (k) { if (fv(k) !== '1' && fv(k) !== '0') A.form[k] = o[k] ? '1' : '0'; });
   var fl = [fPhotoView(url, true, true), fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today()), fSeg('sv', 'شكل الكشف', [['full', 'مفصّل'], ['sum', 'مختصر']]),
     fStateGrid(['ما يظهر في الكشف', ['bal', 'أرصدة الحسابات'], ['ins', 'الوارد'], ['outs', 'المصروفات'], ['xf', 'التحويلات'], ['acc', 'اسم الحساب في كل حركة']], [['1', 'ظاهر'], ['0', 'مخفي']])
   ];
-  return { title: 'كشف حسابنا', sub: 'غيّر الخيارات فتتغير المعاينة، ثم شارك', fields: fl,
+  return { title: OWN_TTL, fields: fl,
     acts: [X({ title: 'PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'PDF للطباعة', icon: 'i-doc', go: function () { deliverFile(nm + '-للطباعة.pdf', u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { saveFile(nm + '.png', url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } }),
@@ -4655,7 +4656,7 @@ function ownSheet(sh) {
 function ownMvTxt(m, o) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0; return '  ' + dshow(m.date) + ' · ' + (m.note || '') + (o.acc && f0 ? ' · ' + f0.name : '') + ' · ' + (cv ? money(m.ils) + ' (' + usdTxt(m.amt) + ')' : fTxt(m.cur, m.amt)); }
 function ownText(D, o) {
   o = o || ownOpts();
-  var L = ['كشف حسابنا', 'من ' + dshow(D.from) + ' إلى ' + dshow(D.to), ''];
+  var L = [OWN_TTL, 'من ' + dshow(D.from) + ' إلى ' + dshow(D.to), ''];
   if (o.bal) D.recs.forEach(function (r) { L.push(ownRecName(r) + ' (صافي الفترة ' + ownNet(r).txt + '): رصيد أول الفترة ' + fTxt(r.cur, r.open) + (r.inN ? ' · وارد ' + fTxt(r.cur, r.inn) : '') + (r.outN ? ' · مصروفات ' + fTxt(r.cur, r.out) : '') + (r.xN ? ' · تحويلات ' + fTxt(r.cur, r.x) : '') + (r.adjN ? ' · جرد ' + fTxt(r.cur, r.adj) : '') + ' · رصيد آخر الفترة ' + fTxt(r.cur, r.close)); });
   L.push('صافي الفترة: ' + ownNetTxt(D.N.i, 'ils') + (D.N.u ? ' · ' + ownNetTxt(D.N.u, 'usd') : ''), '');
   var sec = function (t, gs) { if (!gs.length) return; L.push('', t); gs.forEach(function (g) { L.push(catName(g.c) + ' (' + pl(g.ms.length, 'حركة واحدة', 'حركتان', 'حركات') + ' · ' + ownTot(g) + ')'); if (o.sv !== 'sum') g.ms.forEach(function (m) { L.push(ownMvTxt(m, o)); }); }); };
@@ -4691,7 +4692,7 @@ function ownCanvas(D, o) {
   var c = document.createElement('canvas'); c.width = W; c.height = H;
   var x = c.getContext('2d'); x.direction = 'rtl'; x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#14563A'; x.fillRect(0, 0, W, hdr); x.fillStyle = '#FFFFFF'; x.textAlign = 'right';
-  x.font = '700 42px ' + F; x.fillText('كشف حسابنا', W - PAD, 66); x.font = '500 25px ' + F; x.fillText('من ' + dshow(D.from) + ' إلى ' + dshow(D.to), W - PAD, 110);
+  x.font = '700 42px ' + F; x.fillText(OWN_TTL, W - PAD, 66); x.font = '500 25px ' + F; x.fillText('من ' + dshow(D.from) + ' إلى ' + dshow(D.to), W - PAD, 110);
   x.textAlign = 'left'; x.font = '500 22px ' + F; x.fillText('مطبخ عهد', PAD, 66);
   var CO = { ok: '#14563A', bad: '#B3261E', '': '#1B2421' };
   var fit = function (t, w) { if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
@@ -4723,7 +4724,7 @@ function ownCanvas(D, o) {
     if (r.s) { x.fillStyle = '#6B756F'; x.font = '500 19px ' + F; x.fillText(r.s, PAD, y + 58); }
     x.fillStyle = '#EEF0EC'; x.fillRect(PAD, y + h - 2, W - 2 * PAD, 1); y += h;
   });
-  x.fillStyle = '#8A948E'; x.textAlign = 'center'; x.font = '500 20px ' + F; x.fillText('كشف حسابنا · مطبخ عهد', W / 2, H - 24);
+  x.fillStyle = '#8A948E'; x.textAlign = 'center'; x.font = '500 20px ' + F; x.fillText('مطبخ عهد · ' + dshow(today()), W / 2, H - 24);
   brk.push(y); c.brk = brk; return c;
 }
 
@@ -4967,7 +4968,7 @@ function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتل
     blk('ext', X1); }
   /* المتأخرات والمخاطر: كل بند يُخفى وحده (جهة لا أريدها، رصيد، تنبيه) */
   var RK = [{ k: 'sec', t: 'المتأخرات والمخاطر', c: '#B3261E', n: '' }];
-  D.rk.forEach(function (z) { RK.push({ k: 'row', l: z.n, v: money(z.due), s: 'مستحق لنا' + (z.lp ? ' · آخر دفعة ' + dshow(z.lp) : ''), tone: 'warn', hid: 'ent:' + z.id }); });
+  D.rk.forEach(function (z) { RK.push({ k: 'row', l: z.n, v: money(z.due), s: 'مستحق للمطبخ' + (z.lp ? ' · آخر دفعة ' + dshow(z.lp) : ''), tone: 'warn', hid: 'ent:' + z.id }); });
   if (D.rkOver.length) RK.push({ k: 'row', l: 'عمال دُفع لهم أكثر من المستحق', v: money(D.rkOver.reduce(function (a, z) { return a + z.v; }, 0)), s: D.rkOver.slice(0, 3).map(function (z) { return z.n; }).join('، ') + (D.rkOver.length > 3 ? '…' : ''), tone: 'warn', hid: 'rk:over' });
   D.rkNeg.forEach(function (z) { RK.push({ k: 'row', l: 'رصيد سالب · ' + z.n, v: fTxt(z.c, z.b), tone: 'bad', hid: 'rk:f:' + z.k }); });
   if (D.stkN) RK.push({ k: 'row', l: 'أصناف نفدت أو حرجة', v: String(D.stkN), tone: 'warn', hid: 'rk:stk' });
@@ -5003,8 +5004,8 @@ function wrBlocks(D, o) { /* كتل الملخص بترتيبها: لكل كتل
   M1.push({ k: 'sec', t: 'المستحقات الآن', c: '#14563A', n: '', sub: 1, br: 'due' });
   M1.push({ k: 'row', l: 'مستحق للعمال', v: money(D.owW), tone: D.owW > 0 ? 'warn' : '', br: 'due' });
   if (D.extCost > 0) M1.push({ k: 'row', l: 'تكلفة الطبخ الخارجي هذه الفترة', v: money(D.extCost), br: 'due' });
-  M1.push({ k: 'row', l: 'مستحق لنا من الطبخ الخارجي', v: money(D.owI), tone: D.owI > 0 ? 'warn' : '', br: 'due' });
-  M1.push({ k: 'row', l: 'صافي المستحق', v: wrNet(D.netNow), tone: D.netNow < 0 ? 'bad' : D.netNow > 0 ? 'ok' : '', tot: 1, s: 'لنا − علينا' , br: 'due' });
+  M1.push({ k: 'row', l: 'مستحق من الطبخ الخارجي', v: money(D.owI), tone: D.owI > 0 ? 'warn' : '', br: 'due' });
+  M1.push({ k: 'row', l: 'صافي المستحق', v: wrNet(D.netNow), tone: D.netNow < 0 ? 'bad' : D.netNow > 0 ? 'ok' : '', tot: 1, s: 'من الطبخ الخارجي − للعمال', br: 'due' });
   blk('mon', M1);
   if (D.nxB.length || D.nextN) {
     var N1 = [{ k: 'sec', t: 'القادم', c: '#243C8F', n: '' }];
@@ -6135,7 +6136,7 @@ function moneyCard() {
 function moneyRows() {
   var oi = oweInst(), ow = oweWork();
   return [
-    X({ icon: 'i-ledger', icTone: 'info', title: 'كشف حسابنا', chev: true, go: function () { ownOpen(); } }),
+    X({ icon: 'i-ledger', icTone: 'info', title: OWN_TTL, chev: true, go: function () { ownOpen(); } }),
     X({ icon: 'i-doc', icTone: 'info', title: 'الملخص المالي', chev: true, go: function () { setState({ fsm: today().slice(0, 7) }); open('finsum'); } }),
     X({ icon: 'i-plus', icTone: oi > 0 ? 'ok' : 'mute', title: 'مستحق لك من الجهات', end: money(oi), chev: true, go: kGo({ t: 'kOweI' }) }),
     X({ icon: 'i-minus', icTone: ow > 0 ? 'warn' : 'mute', title: 'عليك للعمال', end: money(ow), chev: true, go: kGo({ t: 'kOweW' }) })
@@ -7272,7 +7273,7 @@ function shell() {
   } else if (pg === 'finsum') { title = 'الملخص المالي'; sub = 'أين ذهب المال'; blocks = pgFinSum();
   } else if (pg === 'ach') { title = 'الإنجاز'; sub = achLabel(achData(achRange().from, achRange().to)); blocks = pgAch();
   } else if (pg === 'wrep') { title = 'ملخص المتابعة'; sub = wrLabel(wrData(wrRange().from, wrRange().to)); blocks = pgWrep();
-  } else if (pg === 'ownst') { title = 'كشف حسابنا'; sub = ownSub(); blocks = pgOwnSt();
+  } else if (pg === 'ownst') { title = OWN_TTL; sub = ownSub(); blocks = pgOwnSt();
   } else if (pg === 'fund') { var fu = fund(s.fid); title = fu.name; sub = fKind(fu); blocks = pgFund();
   } else if (pg === 'order') { var od = draftOf(s.did); title = 'مسودة توريد'; sub = od ? (od.src || 'نص') + ' · ' + dlabel(od.created || od.date) : ''; blocks = pgDraft();
     ft = { label: od && (od.date > today() || od.hold) ? (od.hold ? 'حفظ: لم يصل بعد' : 'جدولة التوريد القادم') : od ? 'اعتماد التوريد' + (od.lines.length ? ' · ' + pl(od.lines.length, 'صنف واحد', 'صنفان', 'أصناف') : '') : 'اعتماد', ok: dReady(od), hint: od && od.lines.length && dNeeds(od).length ? 'راجع الأسطر المعلّمة أولًا' : od && !rcvOk(od.date) ? 'غيّر تاريخ المسودة' : 'أضف سطرًا واحدًا على الأقل', go: approveDraft };
