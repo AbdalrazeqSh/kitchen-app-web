@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.232';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.233';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3153,7 +3153,7 @@ function ocrKnownCodes() { return Object.keys((S.settings && S.settings.itemCode
 function ocrLev1(a, b) { if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false; var i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i); }
 /* ---- جدول بلا أكواد (اسم عربي + كمية + وزن): تُقرأ الأسماء بلغة العربية وتُطابَق بالأصناف تقريبيًا، وكل مطابقة تقريبية «تأكد من الصنف» ---- */
 var OCR_NOISE = { 'كع': 1, 'كغ': 1, 'كم': 1, 'كجم': 1, 'خع': 1, 'كيلو': 1 };
-function ocrNameOf(rest) { return (String(rest).match(/[؀-ۿ]+/g) || []).filter(function (x) { return x.length > 1 && !OCR_NOISE[x]; }).join(' '); }
+function ocrNameOf(rest) { return (String(rest).replace(/[٠-٩]/g, ' ').match(/[؀-ۿ]+/g) || []).filter(function (x) { return x.length > 1 && !OCR_NOISE[x]; }).join(' '); }
 function ocrNw(x) { return norm(String(x).replace(/\([^)]*\)/g, ' ')).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^؀-ۿ\s]/g, ' ').split(/\s+/).filter(Boolean).map(function (w) { return w.replace(/^ال/, ''); }).filter(function (w) { return w.length > 1; }); }
 var OCR_GEN = { 'معلب': 1, 'معلبه': 1, 'علب': 1, 'علبه': 1, 'طازج': 1, 'مطحون': 1, 'مطحونه': 1, 'قطع': 1, 'شرائح': 1 };
 function ocrWordEq(a, b) { if (a === b) return true; if (a.length >= 3 && b.length >= 3 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)) return true; return a.length >= 4 && b.length >= 4 && ocrLev1(a, b); }
@@ -3176,6 +3176,11 @@ function nameKg(n) { var m = /علبة\s*([\d.]+)\s*كجم/.exec(String(n || '')
 function ocrRows(text, byName) {
   var rows = [], total = null, rq = (/RQ\d{4,}/.exec(text) || [''])[0], wck = /WCK/i.test(text), known = ocrKnownCodes();
   String(text || '').split('\n').forEach(function (ln) {
+    /* جدول أعمدته معكوسة (الاسم ثم pack ثم الكمية ثم وزن الوحدة ملتصقًا بالوزن الكلي «9.60672.00»): الكمية بعد pack لا قبلها؛ الوزن الكلي = الكمية × وزن الوحدة فلا يهمّ التصاقه ولا نقطة مفقودة (المالك 2026-11-30: «ما لقى أي سطر») */
+    if (byName) {
+      var pi = ln.search(/pack/i), tl = pi >= 0 ? ln.slice(pi + 4).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\([^)\n]*\)?/g, ' ') : '', tm2 = pi >= 0 ? /(\d+)\s+(\d{1,3}\.\d{2})\s*[\d,]*(?:\.\d{1,2})?\s*$/.exec(tl) : null;
+      if (tm2) { var pk2 = parseInt(tm2[1], 10), tw2 = r2(pk2 * parseFloat(tm2[2])); if (pk2 > 0 && tw2 > 0) rows.push({ code: '', codeOk: false, name: ocrNameOf(ln.slice(0, pi)), packs: pk2, w: tw2 }); return; }
+    }
     var pk = /(\d+)\s*pack/i.exec(ln), w = /(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?!\d)/.exec(ln);
     if (!pk) { var tm = /^\s*(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\s*\S{0,5}\s*$/.exec(ln) || (byName ? /^\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\s+\d{3,}/.exec(ln) : null); if (tm) total = parseFloat((tm[1] + '.' + tm[2]).replace(/,/g, '')); return; }
     /* الكود آخر رمز في السطر قبل رقم الصف: حرف + 4 أرقام، وقد يُقرأ الصفر «O/o» والحرف E «£» وصفر زائد */
