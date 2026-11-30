@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.251';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.252';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2169,7 +2169,7 @@ function moneySheet(sh) {
     case 'fMove': {
       var dir = fv('dir') || 'out'; if (!fv('dir')) A.form.dir = dir; var fo0 = fund(fv('fund')) || fund(defFund()); if (!fund(fv('fund'))) A.form.fund = fo0.id; f = fo0;
       var ms = modesOf(f, dir), md = ms.some(function (x) { return x[0] === fv('mode'); }) ? fv('mode') : ms[0][0], a = num('amt'), rt = num('rate'), fl = [];
-      var cl = (dir === 'in' ? CATS_IN : CATS_OUT).map(function (c) { return c[0]; }); if (fv('cat') && cl.indexOf(fv('cat')) < 0) A.form.cat = '';
+      var cl = catAll(dir).map(function (c) { return c[0]; }); if (fv('cat') && cl.indexOf(fv('cat')) < 0) A.form.cat = '';
       if (!fv('dlock')) fl.push(fSeg('dir', '', [['out', 'ناقص (صرف)', 'bad'], ['in', 'وارد (دخل)', 'ok']]));
       fl.push(fSelect('fund', dir === 'in' ? 'إلى أي رصيد' : 'من أي رصيد', funds().map(function (x) { return [x.id, fName(x) + ' · ' + fBalAll(x)]; }), fv('fund')));
       if (ms.length > 1) { A.form.mode = md; fl.push(ms.length <= 3 ? fSeg('mode', 'العملة', ms) : fSelect('mode', 'العملة', ms, md)); }
@@ -4311,7 +4311,25 @@ stAllCanvas = function (ym, full) { MONEY_EXACT = true; try { return _stmtA(ym, 
 var CATS_OUT = [['pay', 'رواتب وعمال'], ['buy', 'مشتريات مواد'], ['move', 'نقل وكارة'], ['rent', 'إيجار وصيانة'], ['misc', 'متفرقات']];
 var CATS_IN = [['sales', 'مبيعات'], ['inst', 'من جهة'], ['oth', 'وارد آخر']];
 var CAT_SYS = [['xfer', 'تحويل بين الأرصدة'], ['adj', 'تسوية جرد'], ['kb', 'شراء العمال للمطبخ']];
-function catName(k) { var a = CATS_OUT.concat(CATS_IN, CAT_SYS).filter(function (c) { return c[0] === k; })[0]; return a ? a[1] : 'متفرقات'; }
+/* التصنيفات قابلة للتعديل (المالك 2026-11-30: «نقل وكارة» ليست تصنيفًا، يريدها «نقل»): تغيير الاسم يسري على كل الحركات القديمة والكشوف والتقارير لأن المفتاح ثابت والاسم يُقرأ من هنا؛ الإخفاء من قائمة الاختيار فقط (لا حذف فتبقى حركاته)؛ والجديد يُضاف في `catCfg().add` */
+function catCfg() { var c = S.settings.catCfg = S.settings.catCfg || {}; c.names = c.names || {}; c.hide = c.hide || {}; c.add = c.add || []; return c; }
+function catAll(dir) { var c = catCfg(); return (dir === 'in' ? CATS_IN : CATS_OUT).concat(c.add.filter(function (x) { return x.dir === dir; }).map(function (x) { return [x.k, x.n]; })).map(function (a) { return [a[0], c.names[a[0]] || a[1]]; }); }
+function catList(dir, keep) { var c = catCfg(); return catAll(dir).filter(function (a) { return !c.hide[a[0]] || a[0] === keep; }); }
+function catName(k) { var a = catAll('out').concat(catAll('in'), CAT_SYS).filter(function (c) { return c[0] === k; })[0]; return a ? a[1] : (catCfg().names.misc || 'متفرقات'); }
+function catOpenEdit() { var f = {}, c = catCfg(); catAll('out').concat(catAll('in')).forEach(function (a) { f['cn_' + a[0]] = a[1]; f['ch_' + a[0]] = c.hide[a[0]] ? '0' : '1'; }); openSh({ t: 'catEdit' }, f); }
+function catEditState() {
+  var bad = '', seen = {};
+  ['out', 'in'].forEach(function (d) { var ns = {}; catAll(d).forEach(function (a) { var n = norm(fv('cn_' + a[0]) || a[1]); if (!n) bad = bad || 'اسم فارغ'; if (ns[n]) bad = bad || 'اسمان متشابهان «' + (fv('cn_' + a[0]) || a[1]) + '»'; ns[n] = 1; }); var nn = norm(fv('cnew_' + d)); if (nn && ns[nn]) bad = bad || 'التصنيف «' + fv('cnew_' + d).trim() + '» موجود'; });
+  return bad;
+}
+function doCatEdit() {
+  var c = catCfg();
+  ['out', 'in'].forEach(function (d) {
+    (d === 'in' ? CATS_IN : CATS_OUT).concat(c.add.filter(function (x) { return x.dir === d; }).map(function (x) { return [x.k, x.n]; })).forEach(function (a) { var n = (fv('cn_' + a[0]) || '').trim(); if (n && n !== a[1]) c.names[a[0]] = n; else delete c.names[a[0]]; if (fv('ch_' + a[0]) === '0') c.hide[a[0]] = 1; else delete c.hide[a[0]]; });
+    var nn = (fv('cnew_' + d) || '').trim(); if (nn) c.add.push({ k: 'c' + Date.now().toString(36) + d, n: nn, dir: d });
+  });
+  audit('تعديل التصنيفات'); save(); var ps = SHS.pop(); if (ps) setState({ sh: ps.sh, form: ps.form, q: '' }); else shut(); say('حُفظت التصنيفات');
+}
 function noteKey(t) { return norm(String(t || '').replace(/\s+/g, ' ').trim()); }
 /* التصنيف: ما اخترته، ثم قاعدة البيان، ثم تخمين من الكلمات (بلا تعديل للحركات القديمة) */
 function catOf(m) {
@@ -4528,8 +4546,10 @@ function doCount(fid) {
   audit('جرد «' + f.name + '»: فرق ' + fTxt(cur, diff)); shut(); mutated('سُجّلت تسوية الجرد ' + fTxt(cur, Math.abs(diff)), function () { S.fm = S.fm.filter(function (x) { return x.id !== m.id; }); save(); render(); });
 }
 function catChips(dir, m0) {
-  var nt = cleanNote(fv('note')), g = nt ? catName(catOf({ dir: dir, note: nt, w: m0 && m0.w, x: m0 && m0.x, ini: m0 && m0.ini })) : '', opts = [['', 'تلقائي']].concat(dir === 'in' ? CATS_IN : CATS_OUT);
-  return fSelect('cat', 'التصنيف', opts, fv('cat') || '', fv('cat') ? '' : 'تلقائي' + (g ? ': ' + g : ''));
+  var nt = cleanNote(fv('note')), g = nt ? catName(catOf({ dir: dir, note: nt, w: m0 && m0.w, x: m0 && m0.x, ini: m0 && m0.ini })) : '', opts = [['', 'تلقائي']].concat(catList(dir, fv('cat')));
+  var f = fSelect('cat', 'التصنيف', opts.concat([['__edit', '✎ تعديل التصنيفات…']]), fv('cat') || '', fv('cat') ? '' : 'تلقائي' + (g ? ': ' + g : ''));
+  f.ddOpts[f.ddOpts.length - 1].go = function () { A.form.cat_o = ''; catOpenEdit(); };
+  return f;
 }
 
 /* ---------- حركات العمال (مكافأة، خصم، دفعة، مخالفة): تعديل، تغيير التاريخ، إلغاء. الأصل يبقى في السجل ملغى ولا يُحذف ---------- */
@@ -6883,6 +6903,13 @@ function shDesc() {
         { title: 'على أي عامل؟', sub: 'اختر عاملًا لتسجيل دفعة أو خصم أو إضافة', plural: 'العمال', addLabel: 'إضافة عامل جديد', sel: '',
           onPick: function (id) { openSh({ t: 'entry', wid: id }, { type: 'دفعة نقدية', amt: '', note: '', sev: 'warn' }); },
           onAdd: function (name) { openSh({ t: 'addWorker', then: true }, { name: name, wage: '' }); } });
+      break;
+    }
+    case 'catEdit': {
+      var ce = catEditState(), cf = [], cg = [];
+      [['out', 'المصروفات'], ['in', 'الوارد']].forEach(function (d) { catAll(d[0]).forEach(function (a, i) { cf.push(fText('cn_' + a[0], i ? '' : d[1], a[1])); cg.push({ label: fv('cn_' + a[0]) || a[1], tog: function () { return fv('ch_' + a[0]) !== '0'; }, set: function (on) { A.form['ch_' + a[0]] = on ? '1' : '0'; } }); }); cf.push(fText('cnew_' + d[0], '', '+ تصنيف جديد')); });
+      cf = cf.filter(Boolean); cf.push(fStateGrid(['ظاهر في قائمة الاختيار'].concat(cg)));
+      R = { title: 'التصنيفات', dup: ce, fields: cf, ft: { label: 'حفظ', ok: !ce, go: doCatEdit } };
       break;
     }
     case 'wwage': {
