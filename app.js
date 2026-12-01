@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.264';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.265';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2449,6 +2449,11 @@ function gwSheet(sh) {
    التطبيق يضيف ذيلًا بعد آخر صف للمالك في ثلاثة جداول بأعمدته نفسها (الحضور A:L، الدفعات O:R، الإضافات والخصومات W:AB)؛ معادلات المالك (إجمالي المستحق/المدفوع/الرصيد) تحسبها كما هي.
    الذيل وحده يُعاد كتابته (عمود مفتاح مخفي app:…)، وصفوف المالك لا تُمس. قبل أول كتابة: «فحص» (قراءة فقط) ثم اعتماد (المالك 2026-11-18). */
 var WA_TAB = 'العمال', WA_PV = null, WA_BUSY = false, WA_ERR = '', WA_CHK = null, WA_T = null;
+function wageSetup() {
+  var o = []; (S.workers || []).forEach(function (w) { (w.wages || []).slice().sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; }).forEach(function (x) { if (x.from >= '2026-11-01' && +x.now > 0) o.push({ type: 'wage', name: w.name, from: x.from, rate: +x.now }); }); });
+  return o;
+}
+var WA_WAGE = [];
 function waSpec(dry) {
   var ws = S.workers || [], nm = {}; ws.forEach(function (w) { nm[w.id] = w.name; });
   var days = {}; (S.att || []).forEach(function (a) { if (!nm[a.w]) return; var s = stat(a.st); (days[a.date] = days[a.date] || {})[nm[a.w]] = s ? s.name : a.st; });
@@ -2462,14 +2467,16 @@ function waSpec(dry) {
     var add = e.kind === 'add', sign = add ? 1 : -1, act = !a ? 'تنبيه' : (c === 'kbuy' ? 'شراء للمطبخ ' : c === 'adjw' ? 'تسوية ' : add ? 'إضافة ' : 'خصم ') + a + ' ش';
     log.push({ k: 'app:log:' + e.id, v: [nm[e.w], e.note && e.note !== t ? e.note : t, act, e.void ? 'ملغي' : 'تم', { d: e.date }, e.void || !a ? '' : sign * a] });
   });
+  /* تغيير اليومية من تاريخ معيّن (من «اليومية» في صفحة العامل): البوابة تقسّم معادلة العامل في الشيت عند صف ذلك التاريخ كما كان المالك يفعل بيده، ولا تمسّ الأيام الماضية (المالك 2026-12-01) */
+  var wg = wageSetup();
   return { tab: WA_TAB, dry: !!dry, peek: 'C1:U14',
-    setup: [{ type: 'hdr', cell: 'AB7', from: 'AA7', text: 'المبلغ (±)' }, { type: 'fappend', range: 'C3:L3', has: '$AB$8', add: '+SUMIF($W$8:$W$499,{c}$1,$AB$8:$AB$499)' }],
+    setup: [{ type: 'hdr', cell: 'AB7', from: 'AA7', text: 'المبلغ (±)' }, { type: 'fappend', range: 'C3:L3', has: '$AB$8', add: '+SUMIF($W$8:$W$499,{c}$1,$AB$8:$AB$499)' }].concat(wg),
     blocks: [
       { id: 'att', c0: 1, n: 12, row0: 8, key: 34, skip: [1], dedup: [0], map: { row: 7, c0: 3, n: 10 }, rows: att },
       { id: 'pay', c0: 15, n: 4, row0: 8, key: 35, dedup: [0, 1, 2], rows: pay },
       { id: 'log', c0: 23, n: 6, row0: 8, key: 36, nf: { 5: '#,##0.##' }, rows: log }] };
 }
-function waHash() { var s = JSON.stringify(waSpec(false).blocks), h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h + ':' + s.length; }
+function waHash() { var s = JSON.stringify(waSpec(false).blocks) + JSON.stringify(wageSetup()), h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h + ':' + s.length; }
 function waOn() { return !!(S.settings.shApp && S.settings.shApp.workers && S.settings.shApp.workers.on); }
 function waChk(j) {
     var pn = function (x) { var n = parseFloat(String(x).replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; }, bad = [], p = j.peek || [];
@@ -2488,6 +2495,7 @@ function waWrite() {
   return gwPost({ app: waSpec(false) }).then(function (j) {
     if (!j.blocks) throw new Error('كود البوابة قديم: الصق الكود الجديد وانشر إصدارًا جديدًا');
     WA_BUSY = false; var sa = S.settings.shApp = S.settings.shApp || {}; sa.workers = { on: 1, hash: waHash(), at: Date.now() }; WA_PV = null;
+    WA_WAGE = wageSetup().length && !j.wage ? [{ name: '', st: 'كود البوابة قديم: انشر الإصدار 12 لتصل تغييرات اليومية للشيت' }] : (j.wage || []).filter(function (x) { return x.st !== 'ok' && x.st !== 'wait'; });
     waChk(j); try { render('morph'); } catch (x) {}
   }).catch(function (e) { WA_BUSY = false; WA_ERR = String((e && e.message) || e); try { render(); } catch (x) {} });
 }
@@ -2499,6 +2507,7 @@ function waRows() {
   var rows = [], pv = WA_PV;
   if (waOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'ok', title: 'العمال', sub: (WA_CHK ? (WA_CHK.bad.length ? 'مخالفات: ' + WA_CHK.bad.length : 'الأرصدة مطابقة') : 'لم يُفحص'), tag: WA_ERR ? 'خطأ' : WA_BUSY ? '…' : 'يعمل', tagTone: WA_ERR ? 'bad' : 'ok' }));
   if (WA_ERR) rows.push(X({ title: 'خطأ العمال', sub: 'العمال · ' + WA_ERR }));
+  WA_WAGE.forEach(function (x) { rows.push(X({ title: x.name ? 'يومية ' + x.name + ' لم تصل الشيت' : 'يومية العمال لم تصل الشيت', sub: 'العمال · ' + x.st, tag: 'تنبيه', tagTone: 'warn' })); });
   if (WA_CHK && WA_CHK.unk && WA_CHK.unk.length) rows.push(X({ title: 'حالة حضور غير معرّفة في الشيت', sub: 'العمال · ' + WA_CHK.unk.join('، ') + ' · أضفها لقائمة التصنيفات (T) ولمعادلة «إجمالي المستحق» ثم افحص', tag: String(WA_CHK.unk.length), tagTone: 'bad' }));
   if (WA_CHK) { WA_CHK.bad.forEach(function (b) { rows.push(X({ title: b.n, sub: 'العمال · الرصيد في الشيت يخالف التطبيق', end: b.sheet + ' ≠ ' + b.app, endTone: 'bad' })); }); if (WA_CHK.missing.length) rows.push(X({ title: 'عمال بلا عمود في تبويبك', sub: 'العمال · ' + WA_CHK.missing.join('، '), tag: String(WA_CHK.missing.length), tagTone: 'warn' })); }
   if (pv) {
