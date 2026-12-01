@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.260';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.261';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3340,7 +3340,7 @@ function saleFunds() { return funds().filter(function (f) { return hasCur(f, 'il
 function saleExt() { var e = ledgers().filter(function (l) { return l.ext; })[0]; return e ? e.id : 'kitchen'; }
 function saleLedDefault() { var a = ledgers().filter(function (l) { return l.id === A.led; })[0] || ledgers().filter(function (l) { return l.ext; })[0] || ledgers()[0]; return a ? a.id : 'kitchen'; }
 function ordF(o, a) { a.forEach(function (f) { f.ord = o; }); return a; }
-function saleOpenNew() { openSh({ t: 'sale' }, { sbuyer: '', sled: saleExt(), sl: '[]', sagree: '', smode: 'later', sfund: defFund(), dtxt: today() }); }
+function saleOpenNew() { openSh({ t: 'sale' }, { sbuyer: '', sled: saleExt(), sl: '[]', sagree: '', slink: 'free', smode: 'later', sfund: defFund(), dtxt: today() }); }
 function saleRows(s) { return s.lines.map(function (l) { var it = item(l.item) || { name: l.item, unit: '' }, d = r2(l.q * l.p - l.t); return X({ title: it.name, sub: fmt(l.q) + ' ' + it.unit + ' × ' + fmt(l.p) + (d > 0 ? ' · خصم ' + money(d) : ''), end: money(l.t) }); }); }
 /* القبض: حركة وارد بتصنيف مبيعات في الرصيد المختار بالمبلغ الفعلي */
 function saleReceive(s, amt, date, fid) {
@@ -3348,7 +3348,8 @@ function saleReceive(s, amt, date, fid) {
   S.fm.push(m); s.fm = m.id; s.st = 'paid'; s.recv = { amt: amt, date: date, fund: f.id }; s.short = r2(Math.max(0, s.net - amt));
 }
 function doSale() {
-  var now = fv('smode') === 'now', ls = saleLines(), g = saleGross(ls), net = saleFormNet(ls), d = moveDate(), l = '', s = { id: newId('s', salesAll()), date: d, buyer: cleanNote(fv('sbuyer')), led: l, lines: ls.map(function (x) { return { item: x.item, q: +x.q, p: +x.p, t: +x.t }; }), gross: g, net: net, disc: r2(g - net), st: 'open', ts: Date.now() };
+  var now = fv('smode') === 'now', lk = fv('slink') === 'ext', ls = saleLines(), g = saleGross(ls), net = saleFormNet(ls), d = moveDate(), l = lk ? saleExt() : '', s = { id: newId('s', salesAll()), date: d, buyer: cleanNote(fv('sbuyer')), led: l, lines: ls.map(function (x) { return { item: x.item, q: +x.q, p: +x.p, t: +x.t }; }), gross: g, net: net, disc: r2(g - net), link: lk, st: 'open', ts: Date.now() };
+  if (lk) s.lines.forEach(function (x) { E.addMove(S, { date: d, led: l, item: x.item, q: -x.q, kind: 'sale', ref: s.id, note: 'تصريف' + (s.buyer ? ' — ' + s.buyer : '') }); });
   salesAll().push(s);
   if (now) saleReceive(s, net, d, fv('sfund'));
   audit('بيع مواد ' + money(net) + (s.buyer ? ' — ' + s.buyer : ''));
@@ -3361,9 +3362,10 @@ function doSaleRecv(id) {
 }
 function doSaleVoid(id) {
   var s = E.by(salesAll(), id); if (!s || s.st === 'void') return;
+  if (s.link) s.lines.forEach(function (x) { E.addMove(S, { date: today(), led: s.led, item: x.item, q: x.q, kind: 'sale', ref: s.id, note: 'إلغاء تصريف' + (s.buyer ? ' — ' + s.buyer : '') }); });
   if (s.fm) { var m = E.by(S.fm, s.fm); if (m) m.void = true; }
   s.st = 'void'; audit('إلغاء بيع ' + money(s.net) + (s.buyer ? ' — ' + s.buyer : ''));
-  shut(); mutated('أُلغي البيع');
+  shut(); mutated(s.link ? 'أُلغي البيع وعادت المواد للمخزن الخارجي' : 'أُلغي البيع');
 }
 function saleSheet(sh) {
   var R, s, ls, g, net, it, iq, p, t;
@@ -3371,7 +3373,7 @@ function saleSheet(sh) {
     case 'sale': {
       ls = saleLines(); g = saleGross(ls); net = saleFormNet(ls); var now = fv('smode') === 'now';
       R = { title: 'بيع مواد', sub: '',
-        fields: ordF('-1', [fText('sbuyer', 'اسم المشتري (اختياري)', 'مثال: تاجر الجملة')].concat(dayFields())).concat(ordF('1', [fText('sagree', 'المبلغ المتفق عليه (اختياري)', ls.length ? String(g) : '0', 'decimal', g > 0 && net < g ? 'خصم ' + money(r2(g - net)) : ''), fSeg('smode', 'القبض', [['now', 'قُبض الآن'], ['later', 'لم يُقبض بعد']])].concat(now ? [fDD('sfund', 'إلى أي رصيد؟', saleFunds().map(function (f) { return [f.id, f.name]; }))] : []))),
+        fields: ordF('-1', [fText('sbuyer', 'اسم المشتري (اختياري)', 'مثال: تاجر الجملة'), fSeg('slink', 'المخزن', [['free', 'حرة'], ['ext', 'من الخارجي']])].concat(dayFields())).concat(ordF('1', [fText('sagree', 'المبلغ المتفق عليه (اختياري)', ls.length ? String(g) : '0', 'decimal', g > 0 && net < g ? 'خصم ' + money(r2(g - net)) : ''), fSeg('smode', 'القبض', [['now', 'قُبض الآن'], ['later', 'لم يُقبض بعد']])].concat(now ? [fDD('sfund', 'إلى أي رصيد؟', saleFunds().map(function (f) { return [f.id, f.name]; }))] : []))),
         rows: [X({ title: 'إضافة صنف', icon: 'i-plus', on: true, go: function () { openSh({ t: 'saleLine', item: null }, { sq: '', sp: '', st: '' }); } })].concat(ls.map(function (x, i) { var it2 = item(x.item) || { name: x.item, unit: '' }; return X({ title: it2.name, sub: fmt(x.q) + ' ' + it2.unit + ' × ' + fmt(x.p) + (r2(x.q * x.p - x.t) > 0 ? ' · خصم ' + money(r2(x.q * x.p - x.t)) : ''), end: money(x.t), chev: true, go: function () { openSh({ t: 'saleLine', item: x.item, ix: i }, { sq: String(x.q), sp: String(x.p), st: String(x.t) }); } }); }))
           .concat(ls.length ? [X({ title: 'الإجمالي', end: money(g), total: true })] : []),
         ft: { label: 'تسجيل البيع' + (ls.length ? ' · ' + money(net) : ''), ok: ls.length > 0 && dayOk() && (!now || !!fund(fv('sfund'))), go: doSale } };
@@ -3380,7 +3382,7 @@ function saleSheet(sh) {
     case 'saleLine': {
       if (!sh.item) { R = pickOr(itemList(saleExt()), { title: 'صنف للبيع', sub: '', plural: 'الأصناف', addLabel: '', sel: '', onPick: function (id) { openSh({ t: 'saleLine', item: id }, { sq: '', sp: '', st: '' }); } }); break; }
       it = item(sh.item); iq = num('sq'); p = num('sp'); t = fv('st') !== '' ? num('st') : r2(iq * p);
-      R = { title: it.name, sub: it.unit, fields: [fText('sq', 'الكمية (' + it.unit + ')', '0', 'decimal'), fText('sp', 'سعر الوحدة', '0', 'decimal'), fText('st', 'الإجمالي', String(r2(iq * p)), 'decimal', t < r2(iq * p) ? 'خصم ' + money(r2(iq * p - t)) : '')],
+      R = { title: it.name, sub: it.unit + (fv('slink') === 'ext' ? ' · الرصيد ' + fmt(E.balance(S, saleExt(), it.id)) : ''), fields: [fText('sq', 'الكمية (' + it.unit + ')', '0', 'decimal'), fText('sp', 'سعر الوحدة', '0', 'decimal'), fText('st', 'الإجمالي', String(r2(iq * p)), 'decimal', t < r2(iq * p) ? 'خصم ' + money(r2(iq * p - t)) : '')],
         ft: { label: 'حفظ السطر · ' + money(t), ok: iq > 0 && p >= 0 && t >= 0 && t <= r2(iq * p) + 0.001, go: function () { var a = saleLines(), z = { item: it.id, q: iq, p: p, t: t }; if (sh.ix != null) a[sh.ix] = z; else a.push(z); var ps = SHS.pop(); setState({ sh: ps ? ps.sh : null, form: Object.assign({}, ps ? ps.form : A.form, { sl: JSON.stringify(a) }), q: '' }); } },
         ft2: sh.ix != null ? { label: 'حذف السطر', go: function () { var a = saleLines(); a.splice(sh.ix, 1); var ps = SHS.pop(); setState({ sh: ps ? ps.sh : null, form: Object.assign({}, ps ? ps.form : A.form, { sl: JSON.stringify(a) }), q: '' }); } } : null };
       break;
@@ -6852,7 +6854,7 @@ function newId(prefix, list) { var n = list.length + 1, id; do { id = prefix + n
 /* ضغطة مطوّلة على صف: نافذة إجراءات سريعة (كلها تفتح نوافذ التطبيق المعتادة، ولا شيء يُنفَّذ مباشرة) */
 function qa(title, sub, acts) { openSh({ t: 'qa', title: title, sub: sub, acts: acts }); }
 function openItemEdit(it) { openSh({ t: 'itemEdit', id: it.id }, { name: it.name, unit: it.unit, unitNew: '', packType: it.pack ? it.pack.name : 'none', packNew: '', packN: it.pack ? String(it.pack.n) : '', cond: it.cond || 'جاف', condNew: '', grp: it.grp || '', alias: (it.alias || []).join('، '), sup: it.sup || '', price: String(it.price || '') }); }
-var KIND = { opening: 'رصيد افتتاحي', receive: 'استلام', batch: 'طبخة', adjust: 'جرد', hist: 'سجل قديم', issue: 'صرف', cover: 'تغطية (ملغاة)' };
+var KIND = { opening: 'رصيد افتتاحي', receive: 'استلام', batch: 'طبخة', adjust: 'جرد', hist: 'سجل قديم', issue: 'صرف', sale: 'تصريف', cover: 'تغطية (ملغاة)' };
 function dupOf(list, name) { return list.filter(function (x) { return norm(x.name) === norm(name); })[0]; }
 function dupMsg(x, what) { return !x ? '' : x.arch ? '«' + x.name + '» مؤرشف سابقًا.' : 'يوجد ' + what + ' «' + x.name + '» بنفس الاسم، اخترْه بدل التكرار.'; }
 
