@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.265';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.266';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1986,6 +1986,10 @@ function openMove(fid, dir) { openSh({ t: 'fMove' }, { fund: fid || defFund(), d
 /* صف حركة موحَّد في كل مكان؛ withFund يُظهر من أي رصيد */
 /* نوع الحركة (راتب، سلفة، مكافأة...) غمامة ملوّنة قبل البيان، فلا يُقرأ كأنه جزء من اسم الشخص: «سلفة» + «حمود المجايدة» */
 /* في كشف الحساب والقوائم المالية كل الأنواع بلون غمامة واحد (رمادي): التلوين حسب المعنى مكانه أقسام العمال فقط */
+/* نوع الحركة في النص الحر (حقل، شيت، كشف مصدَّر): «راتب: بدر» لا «راتب بدر» فلا يُقرأ كاسم شخص اسمه راتب (المالك 2026-12-01)؛ nRaw يعيده للمخزَّن */
+var NKIND = '(راتب|سلفة|مكافأة|إضافة|دفعة نقدية|دفعة|تسوية|خصم|مخالفة|شراء للمطبخ)';
+function nTxt(n) { n = String(n || ''); var mm = new RegExp('^' + NKIND + '\\s+(.+)$').exec(n); return mm ? mm[1] + ': ' + mm[2] : n; }
+function nRaw(n) { n = String(n || ''); var mm = new RegExp('^' + NKIND + '\\s*:\\s*(.+)$').exec(n); return mm ? mm[1] + ' ' + mm[2] : n; }
 function moveParts(m) {
   var n = m.note || '', mm = /^(راتب|سلفة|مكافأة|إضافة|دفعة نقدية|دفعة|تسوية|خصم|مخالفة|شراء للمطبخ)\s+(.+)$/.exec(n);
   return mm ? { kind: mm[1], tone: 'mute', title: mm[2] } : { kind: '', tone: 'mute', title: n || (m.dir === 'in' ? 'وارد' : 'ناقص') };
@@ -2217,7 +2221,7 @@ function moneySheet(sh) {
     }
     case 'fView': {
       m = E.by(S.fm, sh.id); f = fund(m.h); var cv = m.cur === 'usd' && m.ils > 0;
-      R = { title: m.note || (m.dir === 'in' ? 'وارد' : 'ناقص'), sub: (m.dir === 'in' ? 'إلى ' : 'من ') + f.name + ' · ' + dlong(m.date),
+      R = { title: nTxt(m.note) || (m.dir === 'in' ? 'وارد' : 'ناقص'), sub: (m.dir === 'in' ? 'إلى ' : 'من ') + f.name + ' · ' + dlong(m.date),
         acts: m.void ? (m.edTo || m.rsTo ? undefined : [X({ title: 'استرجاع', icon: 'i-check', go: function () { restoreMove(m.id); } })]) : (m.w && m.wl ? [X({ title: 'تعديل', icon: 'i-pencil', go: function () { openEditPay(m); } }), X({ title: 'البيان والتصنيف', icon: 'i-list', go: function () { openSh({ t: 'fEdit', id: m.id }, { amt: String(m.amt), memo: m.memo || '', note: m.note || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); } })] : [X({ title: 'تعديل', icon: 'i-pencil', go: function () { var cv2 = m.cur === 'usd' && m.ils > 0; openSh({ t: 'fEdit', id: m.id }, { amt: String(cv2 ? m.ils : m.amt), note: m.note || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); } })]),
         rows: (kbPart(m) ? [X({ title: 'مشتريات المطبخ', sub: 'سُدّد من مشترياته أولًا · تلقائي', tag: money(kbPart(m)), tagTone: 'info' }), ilsOf(m) - kbPart(m) > 0.004 ? X({ title: catName('pay'), sub: 'تلقائي', tag: money(r2(ilsOf(m) - kbPart(m))), tagTone: 'info' }) : null].filter(Boolean) : [X({ title: 'التصنيف', sub: m.cat ? 'مختار' : 'مخمَّن من البيان', tag: catName(catOf(m)), tagTone: 'info' })]).concat(m.memo ? [X({ title: 'ملاحظة', sub: m.memo })] : []).concat([ X({ title: 'المبلغ', sub: m.dir === 'in' ? 'وارد' : 'ناقص', tag: sg(m.dir, cv ? money(m.ils) : fTxt(m.cur, m.amt)), tagTone: m.dir === 'in' ? 'ok' : 'bad' }), cv ? X({ title: 'يقابله بالدولار', sub: 'سعر الصرف ' + m.rate, tag: usdTxt(m.amt), tagTone: 'mute' }) : null, m.w ? X({ title: wk(m.w).name, sub: 'دفعة من حساب العامل' }) : null].filter(Boolean)),
         note: { text: m.void ? 'حركة ملغاة: بقيت في السجل ولا تُحتسب.' : m.w && m.wl ? 'دفعة مرتبطة بحساب العامل: إلغاؤها يُعيد المبلغ إلى حسابه.' : m.x ? 'جزء من تحويل بين رصيدين: يُلغى طرفاه معًا.' : 'الحركات لا تُحذف، والإلغاء يُبقيها في السجل.', tone: m.void || (m.w && m.wl) ? 'warn' : 'info' },
@@ -2270,9 +2274,10 @@ function gwRow(m, sec, n, rev, pre) {
 }
 function gwNote(m) { return String(m.note || '').replace(/[\t\r\n]+/g, ' ').trim(); }
 /* خلية البيان في الشيت: البيان ثم الملاحظة («البيان — الملاحظة»)؛ تعديلهما لحركة مُرسَلة يُغيّر هذه الخلية وحدها (عملية upd) ولا يحذف صفًا ولا يمسّ جدولًا مجاورًا (المالك 2026-11-30)؛ shNote يحفظ آخر نص كُتب فعلًا لكل حركة، وبوابة قديمة لا تحمل upd لا تُرسَل لها */
-function gwTxt(m) { var n = gwNote(m), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; }
+function gwTxtR(m) { var n = gwNote(m), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; } /* النص الخام القديم: يطابق ما كُتب سابقًا */
+function gwTxt(m) { var n = nTxt(gwNote(m)), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; }
 function gwWritten(m, st) { var sn = S.settings.shNote || {}; return sn[m.id] != null ? sn[m.id] : (st > 1 ? 'استرجاع: ' : '') + gwNote(m); }
-function gwBase(m) { var sn = S.settings.shNote = S.settings.shNote || {}, st = +(S.settings.shSent || {})[m.id] || 0; if (sn[m.id] == null && st % 2 === 1) sn[m.id] = (st > 1 ? 'استرجاع: ' : '') + gwTxt(m); }
+function gwBase(m) { var sn = S.settings.shNote = S.settings.shNote || {}, st = +(S.settings.shSent || {})[m.id] || 0; if (sn[m.id] == null && st % 2 === 1) sn[m.id] = (st > 1 ? 'استرجاع: ' : '') + gwTxtR(m); }
 function gwVerOk() { return (+S.settings.gwVer || 0) >= 11; }
 var GW_VCHK = false;
 function gwVerChk() { if (GW_VCHK || !gwUrl()) return Promise.resolve(); GW_VCHK = true; return gwPost({ ping: 1 }).then(function (j) { var v = +(j && j.ver) || 0; if (v !== S.settings.gwVer) { S.settings.gwVer = v; save(); } }).catch(function () {}); } /* فشل الفحص لا يُعاد في الجلسة: لا حلقة */
@@ -2290,7 +2295,7 @@ function gwOps() {
     }
     else if (!odd && !(st === 0 && m.date < GW_FROM)) ops.push(gwRow(m, sec, st + 1, false, st ? 'استرجاع: ' : ''));
     else if (odd && !m.gwIn && gwVerOk() && m.date >= GW_FROM) { /* بيان أو ملاحظة تغيّرا بعد الإرسال: تُعدَّل الخلية وحدها */
-      var wr = gwWritten(m, st), pf = /^استرجاع: /.test(wr) ? 'استرجاع: ' : '', want = pf + gwTxt(m), su = S.settings.shUpd || {};
+      var wr = gwWritten(m, st), pf = /^استرجاع: /.test(wr) ? 'استرجاع: ' : '', want = wr === pf + gwTxtR(m) ? wr : pf + gwTxt(m), su = S.settings.shUpd || {};
       if (wr !== want) ops.push({ id: m.id + '#u' + ((+su[m.id] || 0) + 1), upd: 1, mv: m.id, sec: sec, d: st === 1 ? m.date : null, i: m.dir === 'in' ? r2(m.amt) : null, o: m.dir === 'out' ? r2(m.amt) : null, n: wr, nn: want });
     }
   });
@@ -4666,7 +4671,7 @@ function mLocked(m) { return !!(m.x || m.pair || (m.w && m.wl)); }
 function mKey(m) { return noteKey(m.note); }
 function doEditMove(id) {
   var m = E.by(S.fm, id); if (!m) return;
-  var note = cleanNote(fv('note')), cat = fv('cat'), rule = fv('rule') === 'yes' && note; var memo = cleanNote(fv('memo'));
+  var note = nRaw(cleanNote(fv('note'))), cat = fv('cat'), rule = fv('rule') === 'yes' && note; var memo = cleanNote(fv('memo'));
   var conv = m.cur === 'usd' && m.ils > 0, a = num('amt'), d = moveDate(), was = m.note;
   if (rule && cat) { S.settings.catRules = S.settings.catRules || {}; S.settings.catRules[noteKey(note)] = cat; }
   if (mLocked(m)) { gwBase(m); m.note = note || m.note; m.memo = memo; if (cat) m.cat = cat; audit('تعديل بيان/تصنيف حركة «' + was + '»'); shut(); mutated('حُفظ التعديل'); return; }
@@ -4802,8 +4807,8 @@ function finSheet(sh) {
     case 'fRev': { /* نافذة المراجعة: تصنيف + بيان + ملاحظة، الحفظ فوري مع كل تغيير، والتالي/السابق يكمل المشي (المالك 2026-11-30) */
       m = E.by(S.fm, sh.id); if (!m) return { title: '' };
       var ids = (A.revIds || []).indexOf(m.id) >= 0 ? A.revIds : [m.id], ix = ids.indexOf(m.id);
-      if (A.form.rid !== m.id) { A.form = { rid: m.id, note: m.note || '', memo: m.memo || '', cat: m.cat || '', rule: 'no' }; }
-      var nt = cleanNote(fv('note')), mo = cleanNote(fv('memo')), ct = fv('cat') || '', chg = false;
+      if (A.form.rid !== m.id) { A.form = { rid: m.id, note: nTxt(m.note), memo: m.memo || '', cat: m.cat || '', rule: 'no' }; }
+      var nt = nRaw(cleanNote(fv('note'))), mo = cleanNote(fv('memo')), ct = fv('cat') || '', chg = false;
       if (nt && nt !== (m.note || '')) { gwBase(m); m.note = nt; chg = true; }
       if (mo !== (m.memo || '')) { gwBase(m); if (mo) m.memo = mo; else delete m.memo; chg = true; }
       if (ct !== (m.cat || '')) { if (ct) m.cat = ct; else delete m.cat; chg = true; }
@@ -4953,7 +4958,7 @@ function ownLedger(D, o) {
   fmOn().filter(function (m) { return m.date >= D.from && m.date <= D.to; }).map(function (m) { return { m: m, i: idx++ }; }).sort(function (a, b) { return a.m.date < b.m.date ? -1 : a.m.date > b.m.date ? 1 : a.i - b.i; }).forEach(function (z) {
     var m = z.m, k = m.h + m.cur, c = catOf(m), xa = c === 'xfer' || c === 'adj', f0 = fund(m.h); bal[k] = r2((bal[k] || 0) + ownSigned(m));
     if (xa && !o.xf) return;
-    rows.push({ d: D.from.slice(0, 4) === D.to.slice(0, 4) ? m.date.slice(8) + '/' + m.date.slice(5, 7) : dshow(m.date), n: (m.note || (m.dir === 'in' ? 'وارد' : 'مصروف')) + (c === 'xfer' ? ' · تحويل' : c === 'adj' ? ' · جرد' : ''), m: m.memo || '', a: f0 ? f0.name + (m.cur === 'usd' && f0.curs.length > 1 ? ' $' : '') : '', cur: m.cur, v: m.amt, dir: m.dir, xa: xa, rb: bal[k] });
+    rows.push({ d: D.from.slice(0, 4) === D.to.slice(0, 4) ? m.date.slice(8) + '/' + m.date.slice(5, 7) : dshow(m.date), n: (nTxt(m.note) || (m.dir === 'in' ? 'وارد' : 'مصروف')) + (c === 'xfer' ? ' · تحويل' : c === 'adj' ? ' · جرد' : ''), m: m.memo || '', a: f0 ? f0.name + (m.cur === 'usd' && f0.curs.length > 1 ? ' $' : '') : '', cur: m.cur, v: m.amt, dir: m.dir, xa: xa, rb: bal[k] });
   });
   return rows;
 }
@@ -4963,7 +4968,7 @@ function ownTypes(D, o) {
   var r = []; if (o.ins && D.ins.length) r.push(sec('الوارد', D.ins, D.T.inI, D.T.inU, 'in')); if (o.outs && D.outs.length) r.push(sec('المصروفات', D.outs, D.T.outI, D.T.outU, 'out'));
   return r;
 }
-function ownMvTxt(m, o) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0; return '  ' + dshow(m.date) + ' · ' + (m.note || '') + (m.memo ? ' — ' + m.memo : '') + (o.acc && f0 ? ' · ' + f0.name : '') + ' · ' + (cv ? money(m.ils) + ' (' + usdTxt(m.amt) + ')' : fTxt(m.cur, m.amt)); }
+function ownMvTxt(m, o) { var f0 = fund(m.h), cv = m.cur === 'usd' && m.ils > 0; return '  ' + dshow(m.date) + ' · ' + nTxt(m.note) + (m.memo ? ' — ' + m.memo : '') + (o.acc && f0 ? ' · ' + f0.name : '') + ' · ' + (cv ? money(m.ils) + ' (' + usdTxt(m.amt) + ')' : fTxt(m.cur, m.amt)); }
 function ownFileName(R, o) { return fnName([OWN_TTL, R.from, R.to, ''], ''); }
 function ownSetOrd(o, k) { var a = o.ord.slice(), i = a.indexOf(k); a.splice(i, 1); a.splice(i === 0 ? a.length : i - 1, 0, k); fset('ord', a.join(',')); }
 /* ترتيب الأعمدة: كل خلية تحمل رقمها (١ أقصى اليمين)؛ الضغط يقدّمها خانة نحو اليمين، والأولى تذهب لآخر القائمة؛ الأعمدة المخفية معتّمة */
@@ -6111,10 +6116,10 @@ function instQa(i, init) {
 function moveQa(m) {
   var a = [['عرض الحركة', 'i-book', function () { openSh({ t: 'fView', id: m.id }); }]];
   if (!m.void) {
-    a.push(['تعديل', 'i-pencil', function () { if (m.w && m.wl) { openEditPay(m); return; } var cv = m.cur === 'usd' && m.ils > 0; openSh({ t: 'fEdit', id: m.id }, { amt: String(cv ? m.ils : m.amt), note: m.note || '', memo: m.memo || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); }]);
+    a.push(['تعديل', 'i-pencil', function () { if (m.w && m.wl) { openEditPay(m); return; } var cv = m.cur === 'usd' && m.ils > 0; openSh({ t: 'fEdit', id: m.id }, { amt: String(cv ? m.ils : m.amt), note: nTxt(m.note), memo: m.memo || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }); }]);
     a.push(['إلغاء الحركة', 'i-x', function () { voidMove(m.id); }]);
   }
-  qa(m.note || (m.dir === 'in' ? 'وارد' : 'ناقص'), dlabel(m.date), a);
+  qa(nTxt(m.note) || (m.dir === 'in' ? 'وارد' : 'ناقص'), dlabel(m.date), a);
 }
 function supplyQa(d) {
   var a = [['فتح التوريدة', 'i-truck', function () { shut(); open('supply', { sid: d.id }); }]];
