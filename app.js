@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.261';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.262';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7824,6 +7824,7 @@ function syncMergeData(loc, rem) {
   Object.keys(rem || {}).forEach(function (k) {
     var a = out[k], b = rem[k];
     if (a === undefined) { out[k] = b; return; }
+    if (k === 'settings' && a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a)) { Object.keys(b).forEach(function (sk) { if (a[sk] === undefined && sk.indexOf('sync') !== 0) a[sk] = b[sk]; }); return; } /* إعدادات السحابة التي لا يملكها هذا الجهاز تصله (جهاز جديد لا يُسقطها)؛ ما عنده يبقى */
     if (!Array.isArray(a) || !Array.isArray(b)) return;
     var withId = function (x) { return x.length && x.every(function (o) { return o && typeof o === 'object' && o.id != null; }); };
     if (!withId(b) || (a.length && !withId(a))) return;
