@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.263';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.264';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3342,8 +3342,8 @@ function saleLedDefault() { var a = ledgers().filter(function (l) { return l.id 
 function ordF(o, a) { a.forEach(function (f) { f.ord = o; }); return a; }
 function saleOpenNew() { openSh({ t: 'sale' }, { sbuyer: '', sled: saleExt(), sl: '[]', sagree: '', slink: 'free', smode: 'later', sfund: defFund(), dtxt: today() }); }
 /* سطر البيع بوحدة الصنف أو بالتعبئة (كرتونة...): q وp دائمًا بوحدة الصنف (للخصم من المخزن)، وpk/pn/pq/pp ما أدخله المالك للعرض والتعديل */
-function saleLD(l, it) { return l.pn > 0 ? { q: l.pq, u: l.pk, p: l.pp } : { q: l.q, u: (it || {}).unit || '', p: l.p }; }
-function saleRows(s) { return s.lines.map(function (l) { var it = item(l.item) || { name: l.item, unit: '' }, d = r2(l.q * l.p - l.t); return X({ title: it.name, sub: fmt(saleLD(l, it).q) + ' ' + saleLD(l, it).u + ' × ' + fmt(saleLD(l, it).p) + (d > 0 ? ' · خصم ' + money(d) : ''), end: money(l.t) }); }); }
+function saleLD(l, it) { if (l.pn > 0) { var rr = l.pr > 0 ? l.pr : 0; return { q: l.pq, r: rr, u: l.pk, p: l.pp, txt: (l.pq > 0 ? packNum(l.pq, l.pk) : '') + (l.pq > 0 && rr > 0 ? ' و' : '') + (rr > 0 ? fmt(rr) + ' ' + ((it || {}).unit || '') : '') }; } return { q: l.q, r: 0, u: (it || {}).unit || '', p: l.p, txt: fmt(l.q) + ' ' + ((it || {}).unit || '') }; }
+function saleRows(s) { return s.lines.map(function (l) { var it = item(l.item) || { name: l.item, unit: '' }, d = r2(l.q * l.p - l.t); return X({ title: it.name, sub: saleLD(l, it).txt + ' × ' + fmt(saleLD(l, it).p) + (d > 0 ? ' · خصم ' + money(d) : ''), end: money(l.t) }); }); }
 /* القبض: حركة وارد بتصنيف مبيعات في الرصيد المختار بالمبلغ الفعلي */
 function saleReceive(s, amt, date, fid) {
   var f = fund(fid), m = { id: mid(S.fm, 'm'), date: date, h: f.id, dir: 'in', cur: 'ils', amt: amt, ils: 0, rate: 0, note: 'بيع مواد' + (s.buyer ? ' — ' + s.buyer : ''), cat: 'sales', sale: s.id };
@@ -3376,17 +3376,18 @@ function saleSheet(sh) {
       ls = saleLines(); g = saleGross(ls); net = saleFormNet(ls); var now = fv('smode') === 'now';
       R = { title: 'بيع مواد', sub: '',
         fields: ordF('-1', [fText('sbuyer', 'اسم المشتري (اختياري)', 'مثال: تاجر الجملة'), fSeg('slink', 'المخزن', [['free', 'حرة'], ['ext', 'من الخارجي']])].concat(dayFields())).concat(ordF('1', [fText('sagree', 'المبلغ المتفق عليه (اختياري)', ls.length ? String(g) : '0', 'decimal', g > 0 && net < g ? 'خصم ' + money(r2(g - net)) : ''), fSeg('smode', 'القبض', [['now', 'قُبض الآن'], ['later', 'لم يُقبض بعد']])].concat(now ? [fDD('sfund', 'إلى أي رصيد؟', saleFunds().map(function (f) { return [f.id, f.name]; }))] : []))),
-        rows: [X({ title: 'إضافة صنف', icon: 'i-plus', on: true, go: function () { openSh({ t: 'saleLine', item: null }, { sq: '', sp: '', st: '', su: '' }); } })].concat(ls.map(function (x, i) { var it2 = item(x.item) || { name: x.item, unit: '' }; return X({ title: it2.name, sub: fmt(saleLD(x, it2).q) + ' ' + saleLD(x, it2).u + ' × ' + fmt(saleLD(x, it2).p) + (r2(x.q * x.p - x.t) > 0 ? ' · خصم ' + money(r2(x.q * x.p - x.t)) : ''), end: money(x.t), chev: true, go: function () { openSh({ t: 'saleLine', item: x.item, ix: i }, { sq: String(saleLD(x, it2).q), sp: String(saleLD(x, it2).p), st: String(x.t), su: x.pn > 0 ? String(Math.max(0, packsOf(it2).findIndex(function (z) { return z.name === x.pk && z.n === x.pn; }))) : '' }); } }); }))
+        rows: [X({ title: 'إضافة صنف', icon: 'i-plus', on: true, go: function () { openSh({ t: 'saleLine', item: null }, { sq: '', sr: '', sp: '', st: '', su: '' }); } })].concat(ls.map(function (x, i) { var it2 = item(x.item) || { name: x.item, unit: '' }; return X({ title: it2.name, sub: saleLD(x, it2).txt + ' × ' + fmt(saleLD(x, it2).p) + (r2(x.q * x.p - x.t) > 0 ? ' · خصم ' + money(r2(x.q * x.p - x.t)) : ''), end: money(x.t), chev: true, go: function () { openSh({ t: 'saleLine', item: x.item, ix: i }, { sq: String(saleLD(x, it2).q), sr: saleLD(x, it2).r ? String(saleLD(x, it2).r) : '', sp: String(saleLD(x, it2).p), st: String(x.t), su: x.pn > 0 ? String(Math.max(0, packsOf(it2).findIndex(function (z) { return z.name === x.pk && z.n === x.pn; }))) : '' }); } }); }))
           .concat(ls.length ? [X({ title: 'الإجمالي', end: money(g), total: true })] : []),
         ft: { label: 'تسجيل البيع' + (ls.length ? ' · ' + money(net) : ''), ok: ls.length > 0 && dayOk() && (!now || !!fund(fv('sfund'))), go: doSale } };
       break;
     }
     case 'saleLine': {
-      if (!sh.item) { R = pickOr(itemList(saleExt()), { title: 'صنف للبيع', sub: '', plural: 'الأصناف', addLabel: '', sel: '', onPick: function (id) { openSh({ t: 'saleLine', item: id }, { sq: '', sp: '', st: '', su: '' }); } }); break; }
-      it = item(sh.item); iq = num('sq'); p = num('sp'); var pks = packsOf(it), pk = fv('su') !== '' && fv('su') != null ? pks[+fv('su')] : null, pn = pk ? pk.n : 1, un = pk ? pk.name : it.unit;
-      t = fv('st') !== '' ? num('st') : r2(iq * p);
-      R = { title: it.name, sub: it.unit + (fv('slink') === 'ext' ? ' · الرصيد ' + fmt(E.balance(S, saleExt(), it.id)) : ''), fields: (pks.length ? [fSeg('su', 'البيع بـ', [['', it.unit]].concat(pks.map(function (x, i) { return [String(i), x.name + ' (' + fmt(x.n) + ' ' + it.unit + ')']; })))] : []).concat([fText('sq', 'الكمية (' + un + ')', '0', 'decimal', pk && iq > 0 ? '= ' + fmt(r2(iq * pn)) + ' ' + it.unit : ''), fText('sp', 'سعر ' + un, '0', 'decimal'), fText('st', 'الإجمالي', String(r2(iq * p)), 'decimal', t < r2(iq * p) ? 'خصم ' + money(r2(iq * p - t)) : '')]),
-        ft: { label: 'حفظ السطر · ' + money(t), ok: iq > 0 && p >= 0 && t >= 0 && t <= r2(iq * p) + 0.001, go: function () { var a = saleLines(), z = { item: it.id, q: iq * pn, p: p / pn, t: t }; if (pk) { z.pk = pk.name; z.pn = pk.n; z.pq = iq; z.pp = p; } if (sh.ix != null) a[sh.ix] = z; else a.push(z); var ps = SHS.pop(); setState({ sh: ps ? ps.sh : null, form: Object.assign({}, ps ? ps.form : A.form, { sl: JSON.stringify(a) }), q: '' }); } },
+      if (!sh.item) { R = pickOr(itemList(saleExt()), { title: 'صنف للبيع', sub: '', plural: 'الأصناف', addLabel: '', sel: '', onPick: function (id) { openSh({ t: 'saleLine', item: id }, { sq: '', sr: '', sp: '', st: '', su: '' }); } }); break; }
+      it = item(sh.item); iq = num('sq'); p = num('sp'); var sr = num('sr'), pks = packsOf(it), pk = fv('su') !== '' && fv('su') != null ? pks[+fv('su')] : null, pn = pk ? pk.n : 1, un = pk ? pk.name : it.unit;
+      var gr = pk ? r2((iq * pn + sr) * p / pn) : r2(iq * p);
+      t = fv('st') !== '' ? num('st') : gr;
+      R = { title: it.name, sub: it.unit + (fv('slink') === 'ext' ? ' · الرصيد ' + fmt(E.balance(S, saleExt(), it.id)) : ''), fields: (pks.length ? [fSeg('su', 'البيع بـ', [['', it.unit]].concat(pks.map(function (x, i) { return [String(i), x.name + ' (' + fmt(x.n) + ' ' + it.unit + ')']; })))] : []).concat([fText('sq', 'الكمية (' + un + ')', '0', 'decimal', pk && (iq > 0 || sr > 0) ? '= ' + fmt(r2(iq * pn + sr)) + ' ' + it.unit : '')].concat(pk ? [fText('sr', 'و ' + it.unit + ' منفردة', '0', 'decimal')] : []).concat([fText('sp', 'سعر ' + un, '0', 'decimal'), fText('st', 'الإجمالي', String(gr), 'decimal', t < gr ? 'خصم ' + money(r2(gr - t)) : '')])),
+        ft: { label: 'حفظ السطر · ' + money(t), ok: (iq > 0 || sr > 0) && p >= 0 && t >= 0 && t <= gr + 0.001, go: function () { var a = saleLines(), z = { item: it.id, q: r2(iq * pn + sr), p: p / pn, t: t }; if (pk) { z.pk = pk.name; z.pn = pk.n; z.pq = iq; z.pr = sr; z.pp = p; } if (sh.ix != null) a[sh.ix] = z; else a.push(z); var ps = SHS.pop(); setState({ sh: ps ? ps.sh : null, form: Object.assign({}, ps ? ps.form : A.form, { sl: JSON.stringify(a) }), q: '' }); } },
         ft2: sh.ix != null ? { label: 'حذف السطر', go: function () { var a = saleLines(); a.splice(sh.ix, 1); var ps = SHS.pop(); setState({ sh: ps ? ps.sh : null, form: Object.assign({}, ps ? ps.form : A.form, { sl: JSON.stringify(a) }), q: '' }); } } : null };
       break;
     }

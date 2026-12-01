@@ -1,10 +1,10 @@
 {
- "ver": "1.0.263",
+ "ver": "1.0.264",
  "minPkg": "0.9.6",
  "files": {
   "ui-tpl.js": "ff185f0bd6d11bc6258529caa7cde9e3e70820e75e7076aa051f2104f78cc354",
   "ui.js": "57f3836be2f439aff700aee97dbb6567e70b0bfa157c40ebf6debfa6df175784",
   "engine.js": "15ec82384302ad9ccd7bca2826f6441660d930ce7979946c5bf26f2d2d57388f",
-  "app.js": "fda850c96ee4d740f9e818a22f0048b164e0d2fcf1f281d11981fc935b4e3000"
+  "app.js": "22485087d1f02b7a2aa11b6aa63960c4ac83ced5643a349b41f12f4261a579ee"
  }
 }
