@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.270';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.271';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4090,7 +4090,10 @@ function stAcct(i, ym) {
   return { prev: prev, bs: bs, chg: chg, pay: pay, cost: cost, ch: ch, pd: pd, due: r2(prev + cost + ch - pd) };
 }
 function stKey(i, ym) { return i.id + '|' + ym; }
-function stCurM(i) { var ms = stMonths(i); if (!fv('m')) A.form.m = ms.filter(function (m) { return S.batches.some(function (b) { return b.inst === i.id && !b.void && b.date.slice(0, 7) === m; }); })[0] || ms[0]; return fv('m'); }
+function stCurM(i) { var ms = stMonths(i), sv = (S.settings.stM || {})[i.id], def = ms.filter(function (m) { return S.batches.some(function (b) { return b.inst === i.id && !b.void && b.date.slice(0, 7) === m; }); })[0] || ms[0];
+  if (!fv('m')) A.form.m = sv && ms.indexOf(sv) >= 0 ? sv : def; /* آخر شهر اختاره المالك لهذه الجهة يبقى (ظ136) */
+  var cur = fv('m'), st = S.settings.stM = S.settings.stM || {}; if (st[i.id] !== cur && (cur !== def || st[i.id])) { if (cur === def) delete st[i.id]; else st[i.id] = cur; save(); }
+  return cur; }
 function stLate(i, ym, a) {
   var sent = (S.settings.stmtSent || {})[stKey(i, ym)]; if (!sent) return 0;
   return a.bs.filter(function (b) { return (b.fixTs || 0) > sent; }).length;
