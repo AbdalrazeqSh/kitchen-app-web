@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.267';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.268';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4106,8 +4106,16 @@ function stOpt(i) {
   STO.forEach(function (k) { o[k[0]] = base[k[0]] !== '0'; });
   o.sv = base.sv === 'sum' ? 'sum' : 'full'; /* شكل الكشف يُحفظ مع الخيارات */
   o.lbl = base.lbl === 'cost' ? 'التكلفة' : 'المستحق'; /* عنوان المبلغ: «المستحق» أو «التكلفة» لمن يُتعامل معهم على اتفاق التكلفة؛ الأرقام نفسها لا تتغير */
-  o.noteTxt = ST_OV && ST_OV.noteTxt != null ? ST_OV.noteTxt : ((S.settings.stNote || {})[i.id] || '').trim(); o.termsTxt = ST_OV && ST_OV.termsTxt != null ? ST_OV.termsTxt : (S.settings.stTerms || '').trim(); return o;
+  o.noteTxt = ST_OV && ST_OV.noteTxt != null ? ST_OV.noteTxt : ((S.settings.stNote || {})[i.id] || '').trim(); o.termsTxt = ST_OV && ST_OV.termsTxt != null ? ST_OV.termsTxt : (S.settings.stTerms || '').trim();
+  o.ttlTxt = ST_OV && ST_OV.ttlTxt != null ? ST_OV.ttlTxt : ((S.settings.stTtl || {})[i.id] || '').trim(); return o;
 }
+/* تعديل العرض في الكشف (المالك 2026-12-03): عنوان الترويسة حر، واسم الطبخة وعدد قدورها المعروض وأسطر إضافية لكل طبخة؛ للعرض فقط ولا يمس الطبخة ولا الأرقام ولا المستحق (المبالغ من «إضافة مبلغ») */
+function stEd(b) { return ((S.settings.stEd || {})[b.id]) || {}; }
+function stBName(b) { return stEd(b).n || batchName(b); }
+function stBPots(b) { return stEd(b).p || pl(b.pots || 0, 'قدر واحد', '2 قدر', 'قدور'); }
+function stExLines(b) { return (stEd(b).x || []).filter(function (r) { return r && r.n; }); }
+function stParseEx(t) { return String(t || '').split('\n').map(function (l) { l = l.trim(); if (!l) return null; var m = l.match(/^(.*?)\s*[:：|]\s*(.+)$/); return m ? { n: m[1].trim() || m[2].trim(), q: m[1].trim() ? m[2].trim() : '' } : { n: l, q: '' }; }).filter(Boolean); }
+function stExText(b) { return stExLines(b).map(function (r) { return r.q ? r.n + ': ' + r.q : r.n; }).join('\n'); }
 function stNo(i, ym) { return 'K-' + (ym === 'all' ? 'ALL' : String(ym).replace('-', '')) + '-' + (i.all ? 'ALL' : String(S.insts.indexOf(i) + 1).padStart(2, '0')); }
 function stMeta(i, ym) { return 'مطبخ عهد · رقم الكشف ' + stNo(i, ym) + ' · صدر ' + dlong(today()) + ' · العملة: شيكل'; }
 var _stM = null;
@@ -4128,39 +4136,54 @@ function stTail(i, o, W, PAD, F) {
 function stHeadH(o) { return o.head ? 176 : 150; }
 function stHead(x, W, PAD, F, i, ym, o, sub2) {
   x.fillStyle = '#14563A'; x.fillRect(0, 0, W, stHeadH(o)); x.fillStyle = '#FFFFFF'; x.textAlign = 'right';
-  x.globalAlpha = .72; x.font = '500 22px ' + F; x.fillText('كشف حساب', W - PAD, 36); x.globalAlpha = 1;
-  var nm = String(i.name), fs = 44; x.font = '700 ' + fs + 'px ' + F; while (fs > 28 && x.measureText(nm).width > W - 2 * PAD) { fs -= 2; x.font = '700 ' + fs + 'px ' + F; } x.fillText(nm, W - PAD, 86);
+  var tt = (o.ttlTxt || '').trim(); if (!tt) { x.globalAlpha = .72; x.font = '500 22px ' + F; x.fillText('كشف حساب', W - PAD, 36); x.globalAlpha = 1; }
+  var nm = tt || String(i.name), fs = 44; x.font = '700 ' + fs + 'px ' + F; while (fs > 28 && x.measureText(nm).width > W - 2 * PAD) { fs -= 2; x.font = '700 ' + fs + 'px ' + F; } x.fillText(nm, W - PAD, 86);
   x.font = '500 25px ' + F; x.fillText(stmtSub(i, ym) + (sub2 || ''), W - PAD, 124);
   if (o.head) { x.font = '500 20px ' + F; x.globalAlpha = .85; x.fillText(stMeta(i, ym), W - PAD, 158); x.globalAlpha = 1; }
 }
 /* معاينة الكشف مع خيارات تتبدل حيًّا: الصورة فوق والخيارات تحتها، ثم المشاركة (المالك 2026-11-21) */
-function stFormOv() { var v = {}; STO.forEach(function (k) { v[k[0]] = fv('o_' + k[0]) === '0' ? '0' : '1'; }); v.lbl = fv('lbl') === 'cost' ? 'cost' : 'due'; v.sv = fv('sv') === 'sum' ? 'sum' : 'full'; v.noteTxt = (fv('stNote') || '').trim(); v.termsTxt = (fv('stTerms') || '').trim(); return v; }
+function stFormOv() { var v = {}; STO.forEach(function (k) { v[k[0]] = fv('o_' + k[0]) === '0' ? '0' : '1'; }); v.lbl = fv('lbl') === 'cost' ? 'cost' : 'due'; v.sv = fv('sv') === 'sum' ? 'sum' : 'full'; v.noteTxt = (fv('stNote') || '').trim(); v.termsTxt = (fv('stTerms') || '').trim(); v.ttlTxt = (fv('stTtl') || '').trim(); return v; }
 function stPrevCanvas(i, ym) { ST_OV = stFormOv(); try { return i.all ? stAllCanvas(ym, fv('sv') !== 'sum') : fv('sv') === 'sum' ? stmtCanvas(i, ym) : stmtDetailCanvas(i, ym); } finally { ST_OV = null; } }
 function stSaveOpts(i) {
-  var st = S.settings.stOpt = S.settings.stOpt || {}, tgt = fv('stAll') === '1' && !i.all ? '*' : i.id, v = stFormOv(); delete v.noteTxt; delete v.termsTxt; st[tgt] = v;
+  var st = S.settings.stOpt = S.settings.stOpt || {}, tgt = fv('stAll') === '1' && !i.all ? '*' : i.id, v = stFormOv(); delete v.noteTxt; delete v.termsTxt; delete v.ttlTxt; st[tgt] = v;
   if (tgt === '*' && st[i.id]) STO.concat([['lbl'], ['sv']]).forEach(function (k) { delete st[i.id][k[0]]; });
   S.settings.stNote = S.settings.stNote || {}; S.settings.stNote[i.id] = (fv('stNote') || '').trim(); S.settings.stTerms = (fv('stTerms') || '').trim();
+  S.settings.stTtl = S.settings.stTtl || {}; S.settings.stTtl[i.id] = (fv('stTtl') || '').trim();
 }
 /* الخيارات تُحفظ تلقائيًا مع كل تغيير وتبقى كما هي حتى يغيّرها المالك (المالك 2026-11-25: «خيارات الكشف تضل نفسها طالما أنا ما غيرتها»؛ فئة الخطأ: خيار يضيع إن لم يُضغط «حفظ» أو أُغلقت النافذة) */
-function stAutoSave(i) { if (!fv('lbl')) return; var b = JSON.stringify([S.settings.stOpt, S.settings.stNote, S.settings.stTerms]); stSaveOpts(i); if (JSON.stringify([S.settings.stOpt, S.settings.stNote, S.settings.stTerms]) !== b) save(); }
+function stAutoSave(i) { if (!fv('lbl')) return; var b = JSON.stringify([S.settings.stOpt, S.settings.stNote, S.settings.stTerms, S.settings.stTtl]); stSaveOpts(i); if (JSON.stringify([S.settings.stOpt, S.settings.stNote, S.settings.stTerms, S.settings.stTtl]) !== b) save(); }
 /* شكل الكشف (مفصّل/مختصر) على شاشة الكشف نفسها: يبدأ من المحفوظ ويُحفظ عند تغييره */
 function stSvInit(i) { var st = S.settings.stOpt = S.settings.stOpt || {}, sv = stOpt(i).sv; if (!fv('sv')) A.form.sv = sv; else if (fv('sv') !== sv) { st[i.id] = Object.assign(st[i.id] || {}, { sv: fv('sv') === 'sum' ? 'sum' : 'full' }); save(); } }
 function stmtOptsSheet(sh) {
   var i = sh.id === '__all' ? ALLI : inst(sh.id); stAutoSave(i); var ym = sh.ym, full = fv('sv') !== 'sum', cv = stPrevCanvas(i, ym), url = cv.toDataURL('image/png'), nm = fnName(['كشف-حساب', i.name, ym, full ? 'مفصل' : ''], 'png'), ttl = 'كشف حساب ' + i.name;
   var fl = [fPhotoView(url, true, true), fSeg('sv', 'شكل الكشف', [['full', 'مفصّل بالمواد'], ['sum', 'مختصر']]), fSeg('lbl', 'عنوان المبلغ', [['due', 'المستحق'], ['cost', 'التكلفة']])];
   fl.push(fStateGrid(['ما يظهر في الكشف'].concat(STO.map(function (k) { return ['o_' + k[0], k[1]]; })), [['1', 'ظاهر'], ['0', 'مخفي']]));
+  fl.push(fText('stTtl', 'عنوان الترويسة (اختياري)', 'مثال: كشف تكلفة داخلي (' + i.name + ')'));
   fl.push(fArea('stNote', 'ملاحظة تظهر في كشف هذه الجهة (اختياري)', 'مثال: يشمل طبخات الأسبوع الأول'));
   fl.push(fArea('stTerms', 'الشروط وبيانات الدفع (لكل الجهات)', 'مثال: الدفع خلال 15 يومًا · حساب البنك … · للاستفسار …'));
   if (!i.all) fl.push(fTri('stAll', 'تطبيق الخيارات على', [['0', 'هذه الجهة'], ['1', 'كل الجهات']]));
   var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); };
   return { title: 'معاينة كشف ' + i.name, fields: fl,
-    acts: [X({ title: 'ملف PDF', icon: 'i-doc', go: function () { deliverFile(nm.replace(/\.png$/, '.pdf'), u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+    acts: [X({ title: 'تعديل البنود', icon: 'i-pencil', go: function () { openSh({ t: 'stEd', id: i.id, ym: ym }, {}); } }), X({ title: 'ملف PDF', icon: 'i-doc', go: function () { deliverFile(nm.replace(/\.png$/, '.pdf'), u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'طباعة', icon: 'i-print', go: function () { deliverFile(nm.replace(/\.png$/, '-للطباعة.pdf'), u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
       X({ title: 'تنزيل صورة', icon: 'i-down', go: function () { saveFile(nm, url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } })],
     ft: { label: 'مشاركة', ok: true, go: function () { stSaveOpts(i); deliverFile(nm, url.split(',')[1], 'image/png', ttl, '').then(function () { S.settings.stmtSent = S.settings.stmtSent || {}; S.settings.stmtSent[stKey(i, ym)] = Date.now(); audit('إرسال كشف «' + i.name + '» ' + (ym === 'all' ? '' : monthLabel(ym))); mutated(''); }, fail); } },
     ft2: { label: 'رجوع', go: function () { stSaveOpts(i); setState({ sh: { t: i.all ? 'stAll' : 'stmt', id: i.id }, form: { m: ym }, q: '' }); mutated('حُفظت خيارات الكشف'); } } };
 }
-function stOptsOpen(i, ym, sv) { /* i = ALLI للكشف المجمّع */ var o = stOpt(i), f = { stNote: o.noteTxt, stTerms: o.termsTxt, stAll: '0', sv: sv || 'full', lbl: o.lbl === 'التكلفة' ? 'cost' : 'due' }; STO.forEach(function (k) { f['o_' + k[0]] = o[k[0]] ? '1' : '0'; }); openSh({ t: 'stOpts', id: i.id, ym: ym }, f); }
+function stShBack() { var ps = SHS.pop(); if (ps) setState({ sh: ps.sh, form: ps.form, q: '' }); else shut(); }
+function stEdSheet(sh) {
+  var i = sh.id === '__all' ? ALLI : inst(sh.id), bs = i.all ? stAllAcct(stAllInsts(sh.ym)).bs : stAcct(i, sh.ym).bs;
+  var rows = bs.map(function (b) { var e = stEd(b), ed = !!(e.n || e.p || stExLines(b).length); return X({ title: stBName(b), sub: dlabel(b.date) + ' · ' + stBPots(b) + (ed ? ' · الأصل: ' + pl(b.pots || 0, 'قدر واحد', '2 قدر', 'قدور') : ''), tag: ed ? 'معدّل' : '', tagTone: 'info', chev: true, go: function () { openSh({ t: 'stEdB', id: b.id }, { en: e.n || '', ep: e.p || '', ex: stExText(b) }); } }); });
+  if (!rows.length) rows.push(X({ title: 'لا طبخات في هذه الفترة', tag: '', tagTone: 'mute' }));
+  return { title: 'تعديل بنود الكشف', rows: rows, ft: { label: 'تم', ok: true, go: stShBack } };
+}
+function stEdBSheet(sh) {
+  var b = E.by(S.batches, sh.id); if (!b) return { title: 'طبخة محذوفة', ft: { label: 'رجوع', go: stShBack } };
+  return { title: stBName(b), fields: [fText('en', 'الاسم في الكشف', batchName(b)), fText('ep', 'العدد في الكشف', pl(b.pots || 0, 'قدر واحد', '2 قدر', 'قدور')), fArea('ex', 'أسطر إضافية تحت الطبخة', 'لحمة: 2 قدر\nمية: 1 قدر')],
+    ft: { label: 'حفظ', ok: true, go: function () { var ed = S.settings.stEd = S.settings.stEd || {}, e = { n: (fv('en') || '').trim(), p: (fv('ep') || '').trim(), x: stParseEx(fv('ex')) }; if (e.n === batchName(b)) e.n = ''; if (e.p === pl(b.pots || 0, 'قدر واحد', '2 قدر', 'قدور')) e.p = ''; if (!e.n && !e.p && !e.x.length) delete ed[b.id]; else ed[b.id] = e; audit('تعديل عرض طبخة في الكشف'); save(); stShBack(); } },
+    ft2: { label: 'إعادة الأصل', go: function () { if (S.settings.stEd) delete S.settings.stEd[b.id]; save(); stShBack(); } } };
+}
+function stOptsOpen(i, ym, sv) { /* i = ALLI للكشف المجمّع */ var o = stOpt(i), f = { stTtl: o.ttlTxt, stNote: o.noteTxt, stTerms: o.termsTxt, stAll: '0', sv: sv || 'full', lbl: o.lbl === 'التكلفة' ? 'cost' : 'due' }; STO.forEach(function (k) { f['o_' + k[0]] = o[k[0]] ? '1' : '0'; }); openSh({ t: 'stOpts', id: i.id, ym: ym }, f); }
 /* ---------- الكشف المجمّع لكل الجهات: صف لكل جهة بمبلغها والمجموع العام، ومشاركته من نافذة المعاينة نفسها ---------- */
 function stAllMonths() { var o = {}; instsOf(false).concat(instsOf(true)).forEach(function (i) { stMonths(i).forEach(function (m) { o[m] = 1; }); }); return Object.keys(o).sort().reverse(); }
 function stmtAllSheet(sh) {
@@ -4213,7 +4236,7 @@ function stPrintPdf(i, ym, sv) {
 function stmtCanvas(i, ym) {
   var o = stOpt(i), a = stAcct(i, ym), W = 840, PAD = 36, F = "'IBM Plex Sans Arabic', sans-serif", RH = 56, L = [], tail = stTail(i, o, W, PAD, F);
   if (a.prev) L.push(['الرصيد السابق', '', money(a.prev), 0]);
-  a.bs.forEach(function (b) { L.push([batchName(b), dlabel(b.date) + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور'), batchCostTxt(b), 0]); });
+  a.bs.forEach(function (b) { L.push([stBName(b), dlabel(b.date) + ' · ' + stBPots(b), batchCostTxt(b), 0]); });
   a.chg.forEach(function (c) { L.push([chgTitle(c), c.date ? dlabel(c.date) : '', money(c.amt), 0]); });
   a.pay.forEach(function (c) { L.push(['دفعة' + (c.note ? ': ' + c.note : ''), c.date ? dlabel(c.date) : '', '− ' + money(c.amt), 1]); });
   var hdr = stHeadH(o), H = hdr + 30 + L.length * RH + 140 + tail.h + (tail.h ? 34 : 0), c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -4240,6 +4263,8 @@ function fixSheet(sh) {
     case 'stmt': return stmtSheet(sh);
     case 'stAll': return stmtAllSheet(sh);
     case 'stOpts': return stmtOptsSheet(sh);
+    case 'stEd': return stEdSheet(sh);
+    case 'stEdB': return stEdBSheet(sh);
     case 'bfix': {
       b = E.by(S.batches, sh.id); if (!f || f.id !== sh.id) { fixOpen(b); f = A.fix; }
       var free = fixFree(b), rows = [], facts = [X({ title: 'اسم الطبخة', icon: 'i-pencil', go: function () { openSh({ t: 'bfn' }, { dn: f.dish || batchName(b) }); } }), X({ title: pl(f.pots, 'قدر واحد', 'قدران', 'قدور'), icon: 'i-pot', go: function () { openSh({ t: 'bfp' }, { n: String(f.pots || '') }); } }), X({ title: 'إضافة صنف', icon: 'i-plus', go: function () { openSh({ t: 'bfadd' }); } })];
@@ -4308,7 +4333,8 @@ function stBatchBlock(b, o) {
   if (!lump) (b.xl || []).forEach(function (x) { var nm = x.k || x.name || x.note || 'رسوم إضافية'; if (!o.labor && /عمال|عمالة/.test(nm)) return; extra.push({ n: nm, d: x.k && x.note ? x.note : '', c: money(x.amt || 0) }); });
   var foot = lump && o.labor ? pl(b.pots || 0, 'قدر واحد', '2 قدر', 'قدور') + ' × ' + money(b.lump || 0) + ' / قدر' : '';
   var mat = r2((b.lines || []).reduce(function (t, ln) { return t + (ln.cost || 0); }, 0));
-  return { name: batchName(b), pots: pl(b.pots || 0, 'قدر واحد', '2 قدر', 'قدور'), total: batchCostTxt(b), rows: o.lines ? rows : [], extra: extra, foot: foot, free: free, lump: lump, mat: mat, subt: o.subt && !lump && !free && mat > 0 && extra.length ? money(mat) : '' }; /* بلا بنود إضافية يطابق مجموع المواد إجمالي الطبخة فلا يُكرَّر رقمه */
+  var man = stExLines(b).map(function (r) { return { n: r.n, q: r.q, p: '', c: '' }; }); /* أسطر أضافها المالك للعرض: بلا تكلفة (المبالغ من «إضافة مبلغ») */
+  return { name: stBName(b), pots: stBPots(b), ed: !!stEd(b).p, total: batchCostTxt(b), rows: (o.lines ? rows : []).concat(man), extra: extra, foot: foot, free: free, lump: lump, mat: mat, subt: o.subt && !lump && !free && mat > 0 && extra.length ? money(mat) : '' }; /* بلا بنود إضافية يطابق مجموع المواد إجمالي الطبخة فلا يُكرَّر رقمه */
 }
 /* ثوابت الأعمدة: عنوان واحد للجدول وأرقام محاذاة عموديًا (الكمية يمينًا عند QX، السعر عند PX، التكلفة يسارًا) */
 var ST_BRK = [], ST_QX = 560, ST_PX = 380;
@@ -4319,8 +4345,8 @@ function stBodyRows(a, o, L, hideDay) {
   var blocks = groups.map(function (g) { return { g: g, bl: g.bs.map(function (b) { var B = stBatchBlock(b, o); if (B.rows.length) anyRows = true; return B; }) }; });
   if (a.prev) L.push({ k: 'row', a: 'الرصيد السابق', d: '', c: money(a.prev), h: 56 });
   blocks.forEach(function (gb) {
-    var g = gb.g, dayTot = r2(g.bs.reduce(function (t, b) { return t + (b.cost || 0); }, 0)), pots = g.bs.reduce(function (t, b) { return t + (b.pots || 0); }, 0);
-    L.push({ k: 'day', a: dlong(g.date), d: pl(pots, 'قدر واحد', '2 قدر', 'قدور'), c: hideDay && groups.length === 1 ? '' : money(dayTot), h: 58 });
+    var g = gb.g, dayTot = r2(g.bs.reduce(function (t, b) { return t + (b.cost || 0); }, 0)), pots = g.bs.reduce(function (t, b) { return t + (b.pots || 0); }, 0), anyEd = g.bs.some(function (b) { return stEd(b).p; });
+    L.push({ k: 'day', a: dlong(g.date), d: anyEd ? g.bs.map(stBPots).join(' + ') : pl(pots, 'قدر واحد', '2 قدر', 'قدور'), c: hideDay && groups.length === 1 ? '' : money(dayTot), h: 58 });
     gb.bl.forEach(function (B) {
       L.push({ k: 'bat', a: B.name, d: B.pots, c: g.bs.length > 1 ? B.total : '', h: 50 });
       B.rows.forEach(function (r) { L.push({ k: 'ln', r: r, lump: B.lump, free: B.free, h: 44 }); });
