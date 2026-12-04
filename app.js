@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.271';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.272';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1033,13 +1033,13 @@ function quickStartPlan(p) {
 }
 
 /* ---------- نسخة الشيف (بلا أسعار): مستند واحد لكل الحالات (مخططة، قيد الإعداد، مسجّلة) نصًّا وصورة، بخيارات الأقسام والطبخات ---------- */
-function chefRow(it, qty, pots, fixed, rm) {
-  var pk = packFull(it, qty), neg = rm < -0.0001;
-  return { id: it.id, q: qty, rmv: rm, name: it.name, tot: qtyU(qty, it.unit), pack: pk, per: pots > 1 && !fixed ? perTxt(qty, pots, it.unit) : '', rem: (neg ? '−' : '') + qtyU(Math.abs(rm), it.unit), neg: neg, rpack: packFull(it, Math.abs(rm)) };
+function chefRow(it, qty, pots, fixed, rm, rq) {
+  var pk = packFull(it, qty), neg = rm < -0.0001, rt = rq != null && Math.abs(rq - qty) > 0.0001 ? 'حسب الوصفة ' + qtyU(rq, it.unit) : ''; /* توصية الوصفة الإجمالية تظهر للشيف تحت الصنف بخط صغير حين تخالف المكتوب */
+  return { rtxt: rt, id: it.id, q: qty, rmv: rm, name: it.name, tot: qtyU(qty, it.unit), pack: pk, per: pots > 1 && !fixed ? perTxt(qty, pots, it.unit) : '', rem: (neg ? '−' : '') + qtyU(Math.abs(rm), it.unit), neg: neg, rpack: packFull(it, Math.abs(rm)) };
 }
 function chefSpecPlan(p) {
-  var r = rec(p.recipeId), sc = E.scaleRecipe(r, p.pots, p), af = planAfter(p);
-  return { name: r.name, date: p.date, pots: p.pots, r: r, rows: spiceLast(sc).map(function (l) { return chefRow(item(l.item), l.qty, p.pots, l.fixed, af[l.item] != null ? af[l.item] : 0); }),
+  var r = rec(p.recipeId), sc = E.scaleRecipe(r, p.pots, p), af = planAfter(p), bs = {}; E.scaleRecipe(r, p.pots).forEach(function (z) { bs[z.item] = z.qty; });
+  return { name: r.name, date: p.date, pots: p.pots, r: r, rows: spiceLast(sc).map(function (l) { return chefRow(item(l.item), l.qty, p.pots, l.fixed, af[l.item] != null ? af[l.item] : 0, bs[l.item]); }),
     dist: (p.kind || 'private') === 'private' && p.dist ? Object.keys(p.dist).filter(function (k) { return p.dist[k] > 0; }).map(function (k) { return [benName(k), p.dist[k]]; }) : [] };
 }
 /* b: طبخة مسجّلة أو مسوّدة {dish, rec, pots, date, lines, dist}؛ saved=false تعني أن المواد لم تُخصم بعد */
@@ -1049,7 +1049,7 @@ function chefSpecBatch(b, saved) {
     var order = b.order || E.planOrder(S, b.kind || 'private', b.inst || b.instId), sim = poolSim();
     if (!((b.fill && b.fill[l.item]) || (l.src && Object.keys(l.src).filter(function (k) { return k !== 'mkt'; }).length > 1))) order = order.slice(0, 1); /* المتبقي من مخزنه وحده ما لم تُسحب المادة من مخزنين باختيارك */
     if (saved === false) poolTake(sim, order, l.item, l.qty);
-    return chefRow(item(l.item), l.qty, b.pots || 0, fx[l.item], poolLeft(sim, order, l.item));
+    return chefRow(item(l.item), l.qty, b.pots || 0, fx[l.item], poolLeft(sim, order, l.item), l.extra ? null : l.planned);
   });
   return { name: batchName(b), date: b.date, pots: b.pots || 0, r: r, rows: rows, dist: b.kind === 'external' || !b.dist ? [] : Object.keys(b.dist).filter(function (k) { return b.dist[k] > 0; }).map(function (k) { return [benName(k), b.dist[k]]; }) };
 }
@@ -1088,7 +1088,7 @@ function chefText(sp0) {
     L.push('');
     if (bk.t === 'mats') {
       L.push((bk.title || 'المكوّنات') + ':');
-      bk.rows.forEach(function (w) { if (bk.noRem) { L.push('• ' + w.name + ': ' + w.tot + (w.note ? ' — ' + w.note : '')); return; } L.push('• ' + w.name + ': ' + (w.per ? 'للقدر ' + w.per + ' — ' : '') + 'الإجمالي ' + w.tot + (w.pack ? ' (' + w.pack + ')' : '') + ' — المتبقي ' + w.rem + (w.rpack ? ' (' + w.rpack + ')' : '')); });
+      bk.rows.forEach(function (w) { if (bk.noRem) { L.push('• ' + w.name + ': ' + w.tot + (w.note ? ' — ' + w.note : '') + (w.rtxt ? ' (' + w.rtxt + ')' : '')); return; } L.push('• ' + w.name + ': ' + (w.per ? 'للقدر ' + w.per + ' — ' : '') + 'الإجمالي ' + w.tot + (w.pack ? ' (' + w.pack + ')' : '') + (w.rtxt ? ' — ' + w.rtxt : '') + ' — المتبقي ' + w.rem + (w.rpack ? ' (' + w.rpack + ')' : '')); });
     } else if (bk.t === 'dist') {
       L.push(bk.title + ':'); bk.rows.forEach(function (d) { L.push('• ' + d.name + ' ' + d.n + (d.types ? ' — ' + d.types : '')); }); L.push('الإجمالي ' + bk.total);
     } else L.push(bk.lines.join('\n\n'));
@@ -1118,7 +1118,7 @@ function chefCanvas(sp0) {
       x.textAlign = 'right'; x.fillText('الصنف', W - PAD, yy); if (bk.noRem) { x.textAlign = 'center'; x.fillText('الكمية', W * 0.4, yy); } else { x.textAlign = 'center'; if (!bk.noPer) x.fillText('للقدر', W * 0.56, yy); x.fillText('الإجمالي', W * 0.36, yy); x.textAlign = 'left'; x.fillText('المتبقي', PAD, yy); } yy += 16;
       bk.rows.forEach(function (rw, k) {
         if (k % 2 === 0) { x.fillStyle = '#F4F6F2'; x.fillRect(0, yy, W, RH); }
-        x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '700 28px ' + F; x.fillText(rw.name, W - PAD, yy + 38);
+        x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '700 28px ' + F; x.fillText(rw.name, W - PAD, yy + (rw.rtxt ? 30 : 38)); if (rw.rtxt) { x.fillStyle = '#5B6660'; x.font = '500 19px ' + F; x.fillText(rw.rtxt, W - PAD, yy + 52); x.fillStyle = '#1B2421'; }
         if (bk.noRem) { x.textAlign = 'center'; x.font = '700 26px ' + F; x.fillText(rw.tot, W * 0.4, yy + 38); if (rw.note) { x.textAlign = 'left'; x.fillStyle = '#5B6660'; x.font = '500 21px ' + F; x.fillText(rw.note, PAD, yy + 38); } yy += RH; return; }
         x.textAlign = 'center'; x.font = '600 25px ' + F; x.fillText(rw.tot, W * 0.36, yy + (rw.pack ? 30 : 38)); if (rw.pack) { x.fillStyle = '#5B6660'; x.font = '500 19px ' + F; x.fillText(rw.pack, W * 0.36, yy + 52); }
         x.fillStyle = '#5B6660'; x.font = '500 23px ' + F; x.fillText(rw.per, W * 0.56, yy + 38);
@@ -1674,6 +1674,8 @@ function benQa(g) {
   qa(g.name, benSub(g), a);
 }
 function benOpenMap(g) { window.open(benMapUrl(g), '_blank'); }
+/* بيانات المخيم نصًا للمشاركة (بلا ملاحظاتي الداخلية) */
+function benShareText(g) { var L = [g.name]; if (g.rep) L.push('المندوب: ' + g.rep); if (g.phone) L.push('الهاتف: ' + g.phone); if (g.addr) L.push('العنوان: ' + g.addr); if (g.loc || g.addr) L.push('الموقع: ' + benMapUrl(g)); if (g.fam) L.push('عدد الأسر: ' + g.fam); return L.join('\n'); }
 function doSetDist(bid) {
   var b = E.by(S.batches, bid), vals = {}; bens().forEach(function (g) { var v = num('d_' + g.id); if (v > 0) vals[g.id] = v; });
   b.dist = vals; delete b.distTot; audit('توزيع قدور «' + batchName(b) + '» على المستفيدين'); shut(); mutated('حُفظ توزيع القدور');
@@ -1732,7 +1734,7 @@ function daySheet(sh) {
     case 'benEdit': {
       var bg = E.by(S.bens || [], sh.id); nm = fv('name').trim(); dup = bens().filter(function (g) { return g.id !== bg.id && norm(g.name) === norm(nm); })[0];
       var cur = { phone: fv('phone').trim(), loc: fv('loc').trim(), addr: fv('addr').trim(), name: nm };
-      R = { title: bg.name, sub: 'بيانات المخيم لتنظيم العمل · لا تظهر في تقرير المراقب', fields: benFields(),
+      R = { title: bg.name, sub: 'بيانات المخيم لتنظيم العمل · لا تظهر في تقرير المراقب', fields: benFields(), acts: [X({ title: 'مشاركة', icon: 'i-send', go: function () { var o = benRead(); o.name = o.name || bg.name; shareText(o.name, benShareText(o)); } })],
         rows: [].concat(cur.phone && benPhoneOk() ? [X({ icon: 'i-users', icTone: 'info', title: 'اتصال بالمندوب', sub: (fv('rep').trim() ? fv('rep').trim() + ' · ' : '') + cur.phone, chev: true, go: function () { benCall(cur); } })] : [],
           cur.loc || cur.addr ? [X({ icon: 'i-home', icTone: 'info', title: 'فتح الموقع على الخريطة', sub: cur.loc ? 'من الموقع المحفوظ' : 'بحث بالعنوان المكتوب', chev: true, go: function () { benOpenMap(cur); } })] : []),
         dup: dup ? 'يوجد مستفيد آخر بهذا الاسم.' : '', ft: { label: 'حفظ', ok: nm.length > 1 && !dup && benPhoneOk(), go: function () { doSaveBen(bg.id); } } };
@@ -3556,7 +3558,7 @@ function adminSheet(sh) {
         insts: ['الجهات الخارجية', S.insts.filter(function (i) { return !i.arch; }).map(function (i) { return X({ title: i.name, sub: i.init ? 'مبادرة' : 'مؤسسة', chev: true, go: function () { openSh({ t: 'instEdit', id: i.id }, { name: i.name }); }, lp: function () { openSh({ t: 'instEdit', id: i.id }, { name: i.name }); } }); }), 'إضافة مؤسسة جديدة', function () { openSh({ t: 'addInst' }, { name: '', src: 'own' }); }],
         hol: ['العطل', holRows, 'إعلان عطلة اليوم', function () { openSh({ t: 'holiday' }, { reason: 'الجمعة', other: '' }); }],
         stats: ['حالات الحضور', (S.stats || []).map(function (t) { return X({ title: t.name, sub: t.sys ? 'نظامية: بلا أجر ولا تُحسب غيابًا' : (t.mult === 0 ? 'بلا أجر' : t.mult !== 1 ? '× ' + t.mult + ' من اليومية' : 'يومية كاملة') + (t.bonus ? ' + ' + money(t.bonus) : ''), tag: t.name, tagTone: t.tone }); }), 'إضافة حالة حضور', function () { openSh({ t: 'addStat' }, { name: '', mult: '1', bonus: '' }); }],
-        bens: ['المستفيدون', bens().map(function (g) { return X({ title: g.name, sub: benSub(g), call: smsNum(g.phone) ? function () { benCall(g); } : null, msg: smsNum(g.phone) ? function () { smsConfirm('camp', [g.id], smsCfg().tpl); } : null, chev: true, go: function () { openSh({ t: 'benEdit', id: g.id }, benForm(g)); },
+        bens: ['المستفيدون', bens().map(function (g) { return X({ title: g.name, sub: benSub(g), call: smsNum(g.phone) ? function () { benCall(g); } : null, msg: smsNum(g.phone) ? function () { smsConfirm('camp', [g.id], '', true); } : null, chev: true, go: function () { openSh({ t: 'benEdit', id: g.id }, benForm(g)); },
           lp: function () { benQa(g); } }); }), 'إضافة مستفيد جديد', function () { openSh({ t: 'addBen' }, benForm(null)); }],
         whys: ['أسباب جرد المخزن', whys().map(function (w) { return X({ title: w.name, tag: w.dir === 0 ? 'يزيد أو ينقص' : w.dir > 0 ? 'يزيد' : 'ينقص', tagTone: w.dir === 0 ? 'info' : w.dir > 0 ? 'ok' : 'warn' }); }), 'إضافة سبب جرد', function () { openSh({ t: 'addWhy' }, { name: '', dir: 'down' }); }],
         units: ['وحدات القياس', (S.units || []).map(function (u) { return X({ title: u }); }), 'إضافة وحدة قياس', function () { openSh({ t: 'addUnit' }, { name: '' }); }],
@@ -3564,6 +3566,7 @@ function adminSheet(sh) {
         fields: ['الحقول المخصصة', (S.fields || []).map(function (f) { return X({ title: f.name, sub: f.type + ' · ' + WH[f.where] }); }), 'إضافة حقل مخصص', function () { openSh({ t: 'addField' }, { name: '', type: 'نص', where: 'all' }); }]
       }[sh.k];
       R = { title: META[0], sub: 'القائمة قابلة للإضافة متى احتجت', rows: META[1], add: { label: '+ ' + META[2], go: META[3] } };
+      if (sh.k === 'bens') R.acts = [X({ title: 'رسالة للمخيمات', icon: 'i-chat', go: function () { smsConfirm('camp', [], '', true); } })]; /* اختيار المستلمين في نافذة التأكيد، بلا ارتباط بطعام اليوم */
       break;
     }
     case 'instEdit': {
@@ -5956,8 +5959,8 @@ function smsMark(id) { var s = S.settings.campSent; if (!s || s.d !== today()) s
 function smsSendOne(c, tpl) {
   var n = smsNum(c.g.phone), tx = smsText(c, tpl);
   if (!n) { say('لا رقم لمندوب ' + c.g.name); return Promise.resolve(false); }
-  if (smsNative()) return Capacitor.Plugins.KitchenSms.send({ to: n, body: tx }).then(function () { smsMark(c.g.id); return true; }).catch(function (e) { say('تعذّر الإرسال لـ ' + c.g.name + (e && e.message === 'denied' ? ': لم يُمنح إذن الرسائل' : '')); return false; });
-  window.location.href = 'sms:' + n + '?body=' + encodeURIComponent(tx); smsMark(c.g.id); return Promise.resolve(true);
+  if (smsNative()) return Capacitor.Plugins.KitchenSms.send({ to: n, body: tx }).then(function () { if (!SMSX.free) smsMark(c.g.id); return true; }).catch(function (e) { say('تعذّر الإرسال لـ ' + c.g.name + (e && e.message === 'denied' ? ': لم يُمنح إذن الرسائل' : '')); return false; });
+  window.location.href = 'sms:' + n + '?body=' + encodeURIComponent(tx); if (!SMSX.free) smsMark(c.g.id); return Promise.resolve(true);
 }
 /* الافتراضي: كل مخيم له رقم ولم تُرسَل له رسالة اليوم؛ التحديد وإلغاؤه من نافذة الرسالة نفسها (smsGo) */
 function smsPicked() { return campsToday().filter(function (c) { return smsNum(c.g.phone) && !smsSent(c.g.id); }); }
@@ -6032,14 +6035,19 @@ function wsmsSheet(sh) {
    الرسائل حتى لو أخطأت»). الرسائل الجاهزة S.settings.smsLib = [{id, kind: 'camp'|'worker', name, text}]. */
 var SMSLIB_H = { camp: 'المتاح: {المخيم} {المندوب} {الأصناف} {الوقت} {المكان}', worker: 'يمكنك كتابة {الاسم} ليُستبدل باسم كل عامل' };
 function smsLib(kind) { return (S.settings.smsLib || []).filter(function (m) { return m.kind === kind; }); }
+/* مخيمات للرسالة: طعام اليوم افتراضيًا؛ والرسالة الحرة (من قائمة المستفيدين) كل المخيمات الفعّالة بلا ارتباط بالطبخ (المالك 2026-12-04) */
+function campsAny() { var t = campsToday(), m = {}; t.forEach(function (c) { m[c.g.id] = c; }); return bens().map(function (g) { return m[g.id] || { g: g, dishes: '' }; }); }
+function smsxCamps() { return SMSX.free ? campsAny() : campsToday(); }
 function smsxWho(kind, ids) {
-  return kind === 'camp' ? campsToday().filter(function (c) { return smsNum(c.g.phone) && ids.indexOf(c.g.id) >= 0; }) : activeW().concat(people().filter(function (p) { return !E.by(activeW(), p.id); })).filter(function (w) { return smsNum(w.phone) && ids.indexOf(w.id) >= 0; });
+  return kind === 'camp' ? smsxCamps().filter(function (c) { return smsNum(c.g.phone) && ids.indexOf(c.g.id) >= 0; }) : activeW().concat(people().filter(function (p) { return !E.by(activeW(), p.id); })).filter(function (w) { return smsNum(w.phone) && ids.indexOf(w.id) >= 0; });
 }
-function smsxAll(kind) { return kind === 'camp' ? campsToday() : activeW().concat(people().filter(function (p) { return !E.by(activeW(), p.id); })); }
+function smsxAll(kind) { return kind === 'camp' ? smsxCamps() : activeW().concat(people().filter(function (p) { return !E.by(activeW(), p.id); })); }
 function smsxId(kind, x) { return kind === 'camp' ? x.g.id : x.id; }
-function smsConfirm(kind, ids, tpl) {
+function smsConfirm(kind, ids, tpl, free) {
   if (SMSX.run) { say('جارٍ إرسال رسائل سابقة، انتظر'); return; }
-  if (!smsxAll(kind).length) { say(kind === 'camp' ? 'لا مخيمات لها طعام اليوم' : 'أضف عمالًا أولًا'); return; }
+  SMSX.free = kind === 'camp' && (!!free || ids.some(function (id) { return !campsToday().some(function (c) { return c.g.id === id; }); }));
+  if (SMSX.free && !free && tpl === smsCfg().tpl) tpl = ''; /* مخيم بلا طعام اليوم: رسالة حرة لا قالب الطعام */
+  if (!smsxAll(kind).length) { say(kind === 'camp' ? (SMSX.free ? 'لا مستفيدين بعد' : 'لا مخيمات لها طعام اليوم') : 'أضف عمالًا أولًا'); return; }
   SMSX.kind = kind; SMSX.ids = ids.slice();
   openSh({ t: 'smsGo' }, { msg: tpl });
 }
@@ -6056,7 +6064,7 @@ function smsxSheet(sh) {
     var msg = String(fv('msg'));
     var all = smsxAll(kind), inc = smsxWho(kind, SMSX.ids), incIds = inc.map(function (x) { return smsxId(kind, x); });
     var txt = function (x) { return isC ? smsText(x, msg) : wsmsText(msg, x); };
-    var sentN = isC ? inc.filter(function (c) { return smsSent(c.g.id); }).length : 0;
+    var sentN = isC && !SMSX.free ? inc.filter(function (c) { return smsSent(c.g.id); }).length : 0;
     var mx = inc.reduce(function (m, x) { return Math.max(m, txt(x).length); }, 0), parts = mx > 70 ? Math.ceil(mx / 67) : 1;
     var who = isC ? pl(inc.length, 'مخيم واحد', '2 مخيم', 'مخيمات') : pl(inc.length, 'عامل واحد', '2 عامل', 'عمال');
     var nl = [];
@@ -6074,7 +6082,7 @@ function smsxSheet(sh) {
         X({ title: allOn ? 'إلغاء التحديد' : 'تحديد الكل', icon: 'i-check', go: function () { SMSX.ids = allOn ? [] : withNum.map(function (x) { return smsxId(kind, x); }); render(); } })].concat(isC ? [X({ title: 'الوقت والمكان', icon: 'i-clock', go: function () { var c = smsCfg(); openSh({ t: 'campTpl' }, { tpl: c.tpl, time: c.time, place: c.place }); } })] : []),
       fields: fl,
       cols: ['المستلمون · ' + inc.length + ' من ' + all.length],
-      rows: all.map(function (x) { var id = smsxId(kind, x), n = smsNum(isC ? x.g.phone : x.phone), on = incIds.indexOf(id) >= 0, sent = isC && smsSent(id), fixPh = function () { if (isC) openSh({ t: 'campOne', id: id }); else openSh({ t: 'wPhone', id: id }, { phone: x.phone || '' }); };
+      rows: all.map(function (x) { var id = smsxId(kind, x), n = smsNum(isC ? x.g.phone : x.phone), on = incIds.indexOf(id) >= 0, sent = isC && !SMSX.free && smsSent(id), fixPh = function () { if (isC) openSh({ t: 'campOne', id: id }); else openSh({ t: 'wPhone', id: id }, { phone: x.phone || '' }); };
         return X({ icon: 'i-users', icTone: !n || sent ? 'warn' : 'info', title: isC ? x.g.name : x.name, sub: n ? (isC && x.g.rep ? x.g.rep + ' · ' : '') + (isC ? x.g.phone : x.phone) : 'بلا رقم · اضغط لإضافته', tag: !n ? 'بلا رقم' : sent ? 'أُرسلت اليوم' : '', tagTone: 'warn', sel: !!n && on, lp: fixPh,
           go: function () { if (!n) { fixPh(); return; } SMSX.ids = on ? SMSX.ids.filter(function (k) { return k !== id; }) : SMSX.ids.concat([id]); render(); } }); }),
       note: nl.length ? { text: nl.join('\n'), tone: sentN ? 'warn' : 'info' } : null,
@@ -6647,7 +6655,7 @@ function pgBatch() {
       return X({ step: true, edit: function () { openSh({ t: 'bline', id: l.id }, { qty: String(l.actual), by: 'all' }); }, title: l.name + (l.fixed ? ' (ثابت)' : '') + (l.extra && !r.ghost ? ' (إضافي)' : '') + (l.swap ? ' · قابل للاستبدال' : ''), val: fmt(l.actual), unit: l.unit,
         badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', Object.keys(l.src).length > 1 ? srcTxt(l) : (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
         sub2: l.after < 0 ? '' : 'يبقى ' + qtyU(l.after, l.unit) + (l.after > 0 && packFull(item(l.id), l.after) ? ' = ' + packFull(item(l.id), l.after) : ''),
-        hintTxt: !l.extra && l.planned != null && l.dev ? 'حسب الوصفة ' + qtyU(l.planned, l.unit) : '', hintGo: !l.extra && l.planned != null ? function () { var o2 = Object.assign({}, A.draft.over); delete o2[l.id]; setDraft({ over: o2 }); } : null,
+        hintTxt: !l.extra && l.planned != null && Math.abs(l.actual - l.planned) > 0.0001 ? 'حسب الوصفة ' + qtyU(l.planned, l.unit) : '', hintGo: !l.extra && l.planned != null ? function () { var o2 = Object.assign({}, A.draft.over); delete o2[l.id]; setDraft({ over: o2 }); } : null,
         warn: l.after < 0 ? 'ينقص ' + qtyU(-l.after, l.unit) + ' عن رصيد ' + l.lastName : '',
         minus: function () { nudge(l.id, -1); }, plus: function () { nudge(l.id, 1); } });
     };
@@ -7268,7 +7276,7 @@ function shDesc() {
       it = item(sh.item);
       var xex = d.extra.filter(function (e) { return e.item === it.id; })[0], xrm = dRemain(it.id), xp = d.pots || 1, xPot = (fv('by') || 'pot') === 'pot' && xp > 1, xTot = r3(num('qty') * (xPot ? xp : 1));
       R = { title: it.name, sub: xPot ? 'الكمية لقدر واحد، وتُضرب في ' + pl(xp, 'قدر', 'قدرين', 'قدور') : 'كمية هذا الصنف لهذه الطبخة كلها',
-        fields: (xp > 1 ? [fChips('by', 'الكمية المُدخلة', [['pot', 'لكل قدر'], ['all', 'للطبخة كلها']])] : []).concat([fText('qty', (xPot ? 'الكمية لكل قدر' : 'الكمية للطبخة كلها') + ' (' + it.unit + ')', '0', 'decimal')]),
+        fields: (xp > 1 ? [fChips('by', 'الكمية المُدخلة', [['all', 'للطبخة كلها'], ['pot', 'لكل قدر']])] : []).concat([fText('qty', (xPot ? 'الكمية لكل قدر' : 'الكمية للطبخة كلها') + ' (' + it.unit + ')', '0', 'decimal')]),
         note: { text: xTot > 0 && xTot > xrm ? 'المتبقي ' + qtyU(Math.max(xrm, 0), it.unit) + '، وينقص ' + qtyU(r3(xTot - Math.max(xrm, 0)), it.unit) + ' وسيظهر بالسالب.' : xPot && num('qty') > 0 ? 'الإجمالي للطبخة: ' + qtyU(xTot, it.unit) + ' (' + fmt(num('qty')) + ' × ' + xp + ').' : 'يُضاف لهذه الطبخة وحدها، ولا تتغير الوصفة.', tone: xTot > 0 && xTot > xrm ? 'warn' : xPot && num('qty') > 0 ? 'ok' : 'info' },
         ft: { label: 'إضافة للطبخة', ok: num('qty') > 0, go: function () { var cur = A.draft; A.draft = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== it.id; }).concat([{ item: it.id, qty: r3((xex ? xex.qty : 0) + xTot) }]) }); shut(); } } };
       break;
