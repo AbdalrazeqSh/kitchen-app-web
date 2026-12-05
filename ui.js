@@ -227,6 +227,12 @@ function mount(el, props) {
       if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       var b = t.querySelector(dx < 0 ? 'button[aria-label="الأسبوع السابق"]' : 'button[aria-label="الأسبوع التالي"]'); if (b) b.click(); }, { passive: true }); })();
   root.addEventListener('focusin', function (e) { var t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !/^(checkbox|radio|date|file|range)$/i.test(t.type || '')) { clearTimeout(kbT); root.classList.add('kb'); } });
+  /* «تم» في لوحة مفاتيح أندرويد تُغلقها وتُبقي التركيز على الخانة فيبقى وضع kb عالقًا: تُقاس اللوحة فعليًا بارتفاع الشاشة المرئي، وعند عودته تُزال kb ويُترك التركيز */
+  var vh0 = 0, kbShrunk = false, vhNow = function () { return window.visualViewport ? window.visualViewport.height : window.innerHeight; };
+  var vhChange = function () { var h = vhNow(); if (h > vh0) vh0 = h; if (h < vh0 * 0.8) kbShrunk = true; else if (kbShrunk) { kbShrunk = false; var ae = document.activeElement; if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ae.blur(); clearTimeout(kbT); root.classList.remove('kb'); } };
+  vh0 = vhNow();
+  window.addEventListener('resize', vhChange); if (window.visualViewport) window.visualViewport.addEventListener('resize', vhChange);
+  window.addEventListener('orientationchange', function () { setTimeout(function () { vh0 = vhNow(); kbShrunk = false; }, 400); });
   root.addEventListener('focusout', function () { clearTimeout(kbT); kbT = setTimeout(function () { var ae = document.activeElement; if (!ae || (ae.tagName !== 'INPUT' && ae.tagName !== 'TEXTAREA')) root.classList.remove('kb'); }, 200); });
   root.addEventListener('focusin', function (e) {
     var t = e.target; if (restoring || !t || !t.tagName) return;
