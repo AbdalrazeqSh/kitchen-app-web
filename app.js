@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.289';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.291';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -712,6 +712,8 @@ function wCat(e) {
 }
 var WCAT = { pay: ['دفعة', 'mute'], adv: ['سلفة', 'mute'], bonus: ['إضافة', 'ok'], kbuy: ['شراء للمطبخ', 'info'], adjw: ['تسوية', 'mute'], viol: ['مخالفة', 'bad'], buy: ['مسحوبات', 'bad'], ded: ['خصم', 'bad'], rev: ['تصحيح', 'mute'], open: ['رصيد سابق', 'mute'] };
 function wPlusC(c) { return c === 'bonus'; } /* «إضافة» لحسابه (مكافأة، بدل مواصلات...): السبب يكتبه المالك في البيان */
+/* مخالفة بلا خصم = «تنبيه» بغمامة صفراء ولا شيء في عمود المبلغ */
+function wWarnOnly(e) { return wCat(e) === 'viol' && !e.amt; }
 function wLabel(e) { return (WCAT[wCat(e)] || [e.kind])[0]; }
 function wTone(e) { return (WCAT[wCat(e)] || [0, 'mute'])[1]; }
 function wlOn() { return (S.wl || []).filter(function (e) { return !e.void; }); } /* حركات العمال السارية: الملغاة تبقى في السجل ولا تُحتسب */
@@ -4717,14 +4719,14 @@ function wlOpenEdit(e, only) { openSh({ t: 'wlEdit', id: e.id }, wlForm(e, only)
 /* حركة عامل كسطر ملاصق ليومها: ملاحظة ثم غمامة بلون معناها ثم المبلغ، بنفس نسق صف الحضور */
 function wlEnt(e, w, last, hasHead) {
   var c = wCat(e), v = !!e.void, tone = wPlusC(c) || c === 'kbuy' ? 'info' : c === 'viol' || c === 'buy' || c === 'ded' ? 'bad' : c === 'rev' ? 'ok' : 'mute', neg = c === 'viol' || c === 'buy' || c === 'ded' || c === 'pay' || c === 'adv' || (c === 'adjw' && e.kind === 'deduct');
-  var o = { ent: true, entLast: last, title: e.note && e.note !== wLabel(e) ? e.note : '', tag: wLabel(e), tagTone: v ? 'mute' : tone, end: e.amt ? sg(neg ? 'out' : 'in', money(e.amt)) : 'تنبيه فقط', endTone: v || !e.amt ? undefined : tone === 'info' ? 'info' : tone === 'bad' ? 'bad' : tone === 'ok' ? 'ok' : undefined };
+  var o = { ent: true, entLast: last, title: e.note && e.note !== wLabel(e) ? e.note : '', tag: wWarnOnly(e) ? 'تنبيه' : wLabel(e), tagTone: v ? 'mute' : wWarnOnly(e) ? 'warn' : tone, end: e.amt ? sg(neg ? 'out' : 'in', money(e.amt)) : '', endTone: v || !e.amt ? undefined : tone === 'info' ? 'info' : tone === 'bad' ? 'bad' : tone === 'ok' ? 'ok' : undefined };
   if (v && !e.edTo) { o.dim = true; o.undo = function () { wlRestore(e); }; }
   if (!wlLocked(e)) { o.chev = true; o.go = function () { openSh({ t: 'wlv', id: e.id }); }; o.lp = function () { wlQa(e); }; }
   return phRow(o, e, w.name + ' · ' + wLabel(e));
 }
 function wlRow(e, w, past) {
   var lab = wLabel(e), isV = e.kind === 'viol', v = !!e.void, nt = e.note || '', sub = nt;
-  var o = isV ? { icon: 'i-alert', icTone: 'bad', title: 'مخالفة', sub: sub, tag: v ? 'ملغاة' : e.amt ? 'خصم ' + money(e.amt) : 'تنبيه فقط', tagTone: v ? 'mute' : 'bad' }
+  var o = isV ? { icon: 'i-alert', icTone: 'bad', title: 'مخالفة', sub: sub, tag: v ? 'ملغاة' : e.amt ? 'خصم ' + money(e.amt) : 'تنبيه', tagTone: v ? 'mute' : e.amt ? 'bad' : 'warn' }
     : { title: lab, sub: sub, end: v || !e.amt ? '' : sg(e.kind === 'add' ? 'in' : 'out', money(e.amt)), tag: v ? 'ملغاة' : '', tagTone: 'mute', endTone: v ? undefined : e.kind === 'add' && wTone(e) === 'ok' ? 'ok' : wTone(e) === 'bad' ? 'bad' : undefined };
   if (v && !e.edTo) { o.dim = true; o.undo = function () { wlRestore(e); }; }
   if (!wlLocked(e)) { o.chev = true; o.go = function () { openSh({ t: 'wlv', id: e.id }); }; o.lp = function () { wlQa(e); }; }
@@ -4774,7 +4776,7 @@ function wlSheet(sh) {
   var w = wk(e.w) || {}, lm = wlLink(e);
   if (sh.t === 'wlv') {
     var acts = e.void ? (e.edTo ? undefined : [X({ title: 'استرجاع', icon: 'i-check', go: function () { wlRestore(e); } })]) : (lm ? [X({ title: 'تعديل', icon: 'i-pencil', go: function () { openEditPay(lm); } })] : [X({ title: 'تعديل', icon: 'i-pencil', go: function () { wlOpenEdit(e); } }), X({ title: 'التاريخ', icon: 'i-calendar', go: function () { wlOpenEdit(e, 'date'); } })]).concat([X({ title: 'إلغاء', icon: 'i-x', tone: 'bad', go: function () { wlCancel(e); } })]);
-    var rows = [X({ title: 'المبلغ', sub: wLabel(e), tag: e.amt ? sg(e.kind === 'add' ? 'in' : 'out', money(e.amt)) : 'تنبيه فقط', tagTone: e.kind === 'add' ? 'ok' : e.kind === 'pay' ? 'mute' : 'bad' })];
+    var rows = [X({ title: 'المبلغ', sub: wLabel(e), tag: e.amt ? sg(e.kind === 'add' ? 'in' : 'out', money(e.amt)) : 'تنبيه', tagTone: e.amt ? (e.kind === 'add' ? 'ok' : e.kind === 'pay' ? 'mute' : 'bad') : 'warn' })];
     if (e.note) rows.push(X({ title: 'البيان', sub: e.note }));
     if (e.ed) rows.push(X({ title: 'حركة معدَّلة', sub: 'حلّت محل حركة سابقة بقيت ملغاة في السجل' }));
     var R = { title: wLabel(e) + ' · ' + w.name, sub: dlong(e.date), acts: acts, rows: rows,
@@ -5850,7 +5852,7 @@ function wstDoc(w, from, to, opt) {
   d.days = Object.keys(dm).sort().map(function (k) {
     var g = dm[k], sx = g.att ? (stat(g.att.st) || { name: g.att.st, tone: 'mute' }) : null, am = g.att ? E.attAmt(g.att) : 0;
     return { title: dlong(k).replace(/ \d{4}$/, ''), pill: sx ? sx.name : '', pillTone: sx ? sx.tone : 'mute', a: sx && g.att.st !== 'h' ? money(am) : '', tone: '',
-      rows: g.es.map(function (e) { var c = wCat(e), n = !!neg[c]; return { note: e.note && e.note !== WCAT[c][0] ? e.note : '', pill: WCAT[c][0], pillTone: wPlusC(c) || c === 'kbuy' ? 'info' : c === 'viol' || c === 'buy' || c === 'ded' ? 'bad' : c === 'rev' ? 'ok' : 'mute', a: e.amt ? (n ? '− ' : '+ ') + money(e.amt) : 'تنبيه فقط', tone: e.amt ? (wPlusC(c) || c === 'kbuy' ? 'info' : c === 'viol' || c === 'buy' || c === 'ded' ? 'bad' : c === 'rev' ? 'ok' : '') : '' }; }) };
+      rows: g.es.map(function (e) { var c = wCat(e), n = !!neg[c]; return { note: e.note && e.note !== WCAT[c][0] ? e.note : '', pill: wWarnOnly(e) ? 'تنبيه' : WCAT[c][0], pillTone: wWarnOnly(e) ? 'warn' : wPlusC(c) || c === 'kbuy' ? 'info' : c === 'viol' || c === 'buy' || c === 'ded' ? 'bad' : c === 'rev' ? 'ok' : 'mute', a: e.amt ? (n ? '− ' : '+ ') + money(e.amt) : '', tone: e.amt ? (wPlusC(c) || c === 'kbuy' ? 'info' : c === 'viol' || c === 'buy' || c === 'ded' ? 'bad' : c === 'rev' ? 'ok' : '') : '' }; }) };
   });
   d.closeL = to === today() ? 'الرصيد حتى اليوم' : 'الرصيد حتى ' + dlabel(to); d.closeV = balTxtTo(close); d.closeTone = balTone(close);
   return d;
@@ -5858,7 +5860,7 @@ function wstDoc(w, from, to, opt) {
 function wstText(d) {
   var L = [d.sub + ' — ' + d.name, d.date, ''];
   d.sums.forEach(function (x) { L.push(x.l + ': ' + x.v + (x.sub ? ' (' + x.sub + ')' : '')); });
-  L.push(''); d.days.forEach(function (g) { L.push(g.title + (g.pill ? ' · ' + g.pill : '') + (g.a ? ' ' + g.a : '')); g.rows.forEach(function (r) { L.push('   ' + r.pill + (r.note ? ' · ' + r.note : '') + ' ' + r.a); }); });
+  L.push(''); d.days.forEach(function (g) { L.push(g.title + (g.pill ? ' · ' + g.pill : '') + (g.a ? ' ' + g.a : '')); g.rows.forEach(function (r) { L.push('   ' + r.pill + (r.note ? ' · ' + r.note : '') + (r.a ? ' ' + r.a : '')); }); });
   L.push('', d.settle ? d.settle.l + ' ' + d.settle.v + ' · ' + d.closeV : d.closeL + ': ' + d.closeV);
   if (d.note) L.push('', d.note);
   return L.join('\n');
@@ -5892,7 +5894,7 @@ function wstCanvas(d) {
     y += hh;
     g.rows.forEach(function (r) {
       var xl2 = PAD, col = PC[r.tone] ? PC[r.tone][1] : '#1B2421';
-      x.textAlign = 'left'; x.font = '500 25px ' + F; x.fillStyle = col; x.fillText(r.a, PAD, y + 34); xl2 = PAD + x.measureText(r.a).width + 18;
+      x.textAlign = 'left'; x.font = '500 25px ' + F; x.fillStyle = col; x.fillText(r.a, PAD, y + 34); xl2 = r.a ? PAD + x.measureText(r.a).width + 18 : PAD;
       var pw = pill(r.pill, r.pillTone, xl2, y + 25);
       if (r.note) { x.textAlign = 'left'; x.fillStyle = '#5B6660'; fit(r.note, W - xl2 - pw - 16 - PAD - 120, 22, 400); x.fillText(r.note, xl2 + pw + 16, y + 33); }
       y += 50;
@@ -6005,7 +6007,7 @@ function smsSheet(sh) {
    {الاسم} في النص يُستبدل باسم كل عامل. الإرسال من التطبيق مباشرة عبر إضافة أندرويد (نفس إضافة المخيمات)،
    وبدونها تُفتح رسالة واحدة جاهزة بكل الأرقام في تطبيق الرسائل. آخر الرسائل تُحفظ للإعادة. الرقم يُحفظ في سجل العامل (w.phone). */
 function wsmsRecent() { var c = (S.settings.wSmsRecent = S.settings.wSmsRecent || []); return c; }
-function wsmsDue(w) { var b = w && w.id ? wBal(w) : 0; return b > 0.004 ? money(b) + ' ₪' : b < -0.004 ? 'مدفوع زيادة ' + money(-b) + ' ₪' : 'خالص'; } /* {المستحق}: رصيد العامل الآن لكل عامل بحسابه؛ يُحسب لحظة الإرسال */
+function wsmsDue(w) { var b = w && w.id ? wBal(w) : 0; return b > 0.004 ? money(b) : b < -0.004 ? 'مدفوع زيادة ' + money(-b) : 'خالص'; } /* {المستحق}: رصيد العامل الآن لكل عامل بحسابه؛ يُحسب لحظة الإرسال */
 function wsmsStmt(w) { if (!w || !w.id) return ''; var d = wstDoc(w, wstWeekFrom(), today(), { sum: true, det: true }); return wstText(d); } /* {الكشف}: كشف العامل لهذا الأسبوع نفسه الذي يُرسل واتساب (wstText) */
 function wsmsText(tpl, w) { return String(tpl || '').replace(/\{الكشف\}/g, function () { return wsmsStmt(w); }).replace(/\{المستحق\}/g, wsmsDue(w)).replace(/\{الاسم\}/g, w.name || '').replace(/[ \t]{2,}/g, ' ').trim(); }
 function wsmsSel() { return (fv('sel') || '').split(',').filter(Boolean); }
@@ -6783,7 +6785,7 @@ function pgWorker() {
   Object.keys(dts).forEach(function (d) { (wkMap[wkOf(d)] = wkMap[wkOf(d)] || []).push(d); });
   var wks = Object.keys(wkMap).filter(function (k) { return k !== cur0; }).sort().reverse(), nOpen = Math.min((A.wkm || {})[w.id] || 0, wks.length);
   var wkLab = function (k) { var e = ownAddDays(k, 6), m1 = +k.slice(5, 7), m2 = +e.slice(5, 7); return +k.slice(8) + (m1 !== m2 ? ' ' + MN[m1 - 1] : '') + ' – ' + (+e.slice(8)) + ' ' + MN[m2 - 1]; };
-  var wkBal = function (k) { var v = wBalBefore(w, ownAddDays(k, 7)); return v > 0 ? money(v) + ' ₪' : v < 0 ? 'للمطبخ ' + money(-v) + ' ₪' : 'خالص'; }; /* رصيد العامل في آخر كل أسبوع (ظ145) */
+  var wkBal = function (k) { var v = wBalBefore(w, ownAddDays(k, 7)); return v > 0 ? money(v) : v < 0 ? 'للمطبخ ' + money(-v) : 'خالص'; }; /* رصيد العامل في آخر كل أسبوع (ظ145) */
   var dayRows = function (d) {
     var es = ents.filter(function (e) { return e.date === d; }).sort(function (x, y) { return (x.void ? 1 : 0) - (y.void ? 1 : 0) || x.ts - y.ts; }), head, tg = es.length > 0, r = [];
     if (d === d0) head = X({ tight: tg, title: 'اليوم', tag: st ? st.name : '', tagTone: st ? st.tone : 'mute', end: st && a.st !== 'h' ? money(E.attAmt(a)) : '', chev: true, go: function () { openSh({ t: 'status', wid: w.id }); } });
