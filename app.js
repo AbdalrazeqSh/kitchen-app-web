@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.295';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.296';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2028,7 +2028,7 @@ function payPlan(f, ils, rate) {
   if (!f || !(ils > 0)) return { ok: false, txt: '' };
   var src = fv('src') || fDefSrc(f);
   if (hasCur(f, 'ils') && (!hasCur(f, 'usd') || src === 'ils')) {
-    var b = fBal(f.id, 'ils'); return { ok: true, cur: 'ils', amt: ils, ils: 0, rate: 0, txt: 'يُخصم ' + money(ils) + ' من رصيد الشيكل' + (b < ils ? ' (يصير سالبًا، والأفضل الصرف من الدولار بسعر الصرف)' : '') };
+    var b = fBal(f.id, 'ils'); return { ok: true, cur: 'ils', amt: ils, ils: 0, rate: 0, txt: b < ils ? 'يُخصم ' + money(ils) + ' من رصيد الشيكل (يصير سالبًا، والأفضل الصرف من الدولار بسعر الصرف)' : '' };
   }
   if (hasCur(f, 'usd')) {
     if (!(rate > 0)) return { ok: false, txt: 'أدخل سعر الصرف' };
@@ -2039,7 +2039,7 @@ function payPlan(f, ils, rate) {
 function fundFields() {
   if (!A.form.fund) A.form.fund = defFund(); ensureSrc(fund(A.form.fund));
   var f = fund(fv('fund')), fl = [fSelect('fund', 'من أي رصيد؟', funds().map(function (x) { return [x.id, fName(x) + ' · ' + fBalAll(x)]; }), fv('fund'))];
-  if (f && f.curs.length > 1) fl.push(fChips('src', 'يُصرف من', [['ils', 'رصيد الشيكل'], ['usd', 'الدولار بسعر الصرف']]));
+  if (f && f.curs.length > 1) fl.push(fSeg('src', '', [['ils', 'الشيكل'], ['usd', 'الدولار بسعر الصرف']]));
   if (f && hasCur(f, 'usd') && (fv('src') || fDefSrc(f)) === 'usd') { if (fv('rate') === '' && lastRate()) A.form.rate = String(lastRate()); fl.push(fText('rate', 'سعر الصرف (شيكل لكل دولار)', '3.2', 'decimal', 'ما يقابل المبلغ يُخصم من الدولار')); }
   return fl;
 }
@@ -7166,13 +7166,15 @@ function shDesc() {
         if (sev === 'ded') { ef.push(fText('amt', 'مبلغ الخصم', '0', 'decimal')); ef.push(fQuick('amt', 'مبالغ سريعة', [5, 10, 20, 50])); }
       } else {
         ef.push(fPair('amt', 'المبلغ ₪', 'note', 'البيان (اختياري)', type === 'إضافة' ? 'سبب الإضافة: مواصلات، اتصالات، امتياز…' : type === 'شراء للمطبخ' ? 'مثال: خرطوم، أكياس نفايات' : type === 'مسحوبات' ? 'مثال: 8 لتر زيت أخذها' : type === 'خصم' ? 'سبب الخصم' : ''));
-        ef.push(fQuick('amt', 'مبالغ سريعة', [5, 10, 20, 50, 100].concat(type === 'دفعة نقدية' && bw > 0 && [5, 10, 20, 50, 100].indexOf(bw) < 0 ? [[bw, 'المستحق كاملًا ' + fmt(bw) + ' ₪']] : [])));
+        var qk = (type === 'دفعة نقدية' || type === 'سلفة') ? [50, 100, 200] : [10, 20, 50, 100]; /* دفعة العامل لا تُدفع بـ5 و10: أربعة خيارات في صف واحد (المالك 2026-12-05: زحمة) */
+        if (type === 'دفعة نقدية' && bw > 0 && qk.indexOf(bw) < 0) qk = [[bw, 'كاملًا\u00A0' + fmt(bw)]].concat(qk);
+        ef.push(fQuick('amt', 'مبالغ سريعة', qk));
         if (type === 'دفعة نقدية' || type === 'سلفة') ef = ef.concat(fundFields());
         if (type === 'دفعة نقدية' && kbOpen(w) > 0) { var pc = fSelect('pcat', 'التصنيف', [['', 'تلقائي']].concat(catList('out', fv('pcat'))), fv('pcat') || '', 'عليك له مشتريات للمطبخ ' + money(kbOpen(w)) + ': اختر تصنيفها'); ef.push(pc); }
       }
       ef.push(fPhoto(isV ? 'صورة توثيق المخالفة (اختياري)' : type === 'دفعة نقدية' || type === 'سلفة' ? 'صورة سند الصرف (اختياري)' : 'صورة توثيق (اختياري)'));
       var okV = isV ? (sev === 'warn' || amt > 0) : amt > 0, payT = type === 'دفعة نقدية' || type === 'سلفة', pp = payT ? payPlan(fund(fv('fund') || defFund()), amt, num('rate')) : null; if (payT) okV = okV && pp.ok; okV = okV && !!edt && edt <= today();
-      var HINT = { 'دفعة نقدية': 'مبلغ يُدفع من مستحقاته', 'سلفة': 'مبلغ قبل استحقاقه، يُخصم من حسابه', 'إضافة': 'تُضاف إلى حسابه، واكتب سببها في البيان', 'شراء للمطبخ': 'اشتراه من ماله للمطبخ: يُعوَّض مع راتبه', 'مسحوبات': 'مواد أخذها من المطبخ، تُخصم من حسابه', 'خصم': 'يُخصم من حسابه بسبب تذكره', 'مخالفة': 'تنبيه، مع خصم أو بدونه', 'تسوية': 'تقريب أو فرق صغير: يغيّر الرصيد فقط، ولا يظهر في الكشف ولا الملخص' };
+      var HINT = { 'شراء للمطبخ': 'اشتراه من ماله للمطبخ: يُعوَّض مع راتبه', 'تسوية': 'تقريب أو فرق صغير: يغيّر الرصيد فقط، ولا يظهر في الكشف ولا الملخص' };
       R = { tone: isV && sev === 'warn' ? '' : plus ? 'in' : 'out', toneTag: plus ? 'يزيد حسابه' : 'ينقص حسابه', title: w.name, sub: 'الرصيد الآن: ' + balTxt(bw), fields: ef,
         note: { text: (HINT[type] ? HINT[type] + (amt > 0 || isV ? ' · ' : '') : '') + (isV ? (sev === 'warn' ? 'تُسجَّل في سجله بلا خصم.' : amt > 0 ? 'تُسجَّل في سجله ويُخصم ' + money(amt) + '. الرصيد بعدها: ' + balTxt(after) : '') : amt > 0 ? 'الرصيد بعد الحركة: ' + balTxt(after) + (pp && pp.txt ? ' · ' + pp.txt : '') : ''), tone: isV ? 'warn' : 'info' },
         ft: { label: isV ? 'تسجيل المخالفة' : 'تسجيل ' + (type === 'دفعة نقدية' ? 'الدفعة' : type), ok: okV, go: function () { doEntry(w, type, amt, cleanNote(fv('note')), sev, fv('fund') || defFund(), num('rate'), edt); } } };
