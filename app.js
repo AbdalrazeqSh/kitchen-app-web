@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.283';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.284';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -6789,7 +6789,7 @@ function pgWorker() {
   var setN = function (n) { var m = Object.assign({}, A.wkm || {}); m[w.id] = n; setState({ wkm: m }); };
   (wkMap[cur0] || []).sort().reverse().forEach(function (d) { items = items.concat(dayRows(d)); });
   if (!items.length && wks.length) items.push(X({ title: 'لا حركات هذا الأسبوع' }));
-  wks.slice(0, nOpen).forEach(function (k) { items.push(X({ sect: true, title: 'الأسبوع ' + wkLab(k), end: wkBal(k), endCap: 'آخر الأسبوع' })); wkMap[k].sort().reverse().forEach(function (d) { items = items.concat(dayRows(d)); }); });
+  wks.slice(0, nOpen).forEach(function (k) { items.push(X({ sect: true, title: 'الأسبوع ' + wkLab(k), end: wkBal(k) })); wkMap[k].sort().reverse().forEach(function (d) { items = items.concat(dayRows(d)); }); });
   if (nOpen < wks.length) items.push(X({ more: true, icon: 'i-chevD', icTone: 'mute', title: 'الأسبوع السابق · ' + wkLab(wks[nOpen]), end: wkBal(wks[nOpen]), go: function () { setN(nOpen + 1); } }));
   if (nOpen > 0) items.push(X({ more: true, icon: 'i-chevU', icTone: 'mute', title: 'طيّ إلى هذا الأسبوع', go: function () { setN(0); } }));
   bl.push(B('rows', { title: 'السجل', items: items, all: true, empty: 'لا حركات بعد' }));
