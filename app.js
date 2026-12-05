@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.285';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.286';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5834,7 +5834,7 @@ function wstDoc(w, from, to, opt) {
   es.forEach(function (e) { var c = wCat(e); (by[c] = by[c] || []).push(e); });
   var sum = function (a) { return r2((a || []).reduce(function (t, e) { return t + (e.amt || 0); }, 0)); };
   var bon = sum(by.bonus), rev = sum(by.rev), pay = r2(sum(by.pay) + sum(by.adv)), ded = r2(sum(by.viol) + sum(by.buy) + sum(by.ded)), close = wBalBefore(w, nx);
-  var d = { name: w.name, sub: 'كشف حساب', date: from === to ? dlong(from) : 'من ' + dlong(from) + ' إلى ' + dlong(to), days: [], sums: [], bal: close };
+  var d = { name: w.name, sub: 'كشف حساب', date: from === to ? dlong(from) : 'من ' + dlong(from) + ' إلى ' + dlong(to), days: [], sums: [], bal: close, note: String(opt.note || '').trim() };
   if (showSum) {
     if (bon) d.sums.push({ l: 'الإضافات', v: '+ ' + money(bon), tone: 'info' });
     if (rev) d.sums.push({ l: 'تصحيحات', v: '+ ' + money(rev), tone: 'mute' });
@@ -5860,12 +5860,15 @@ function wstText(d) {
   d.sums.forEach(function (x) { L.push(x.l + ': ' + x.v + (x.sub ? ' (' + x.sub + ')' : '')); });
   L.push(''); d.days.forEach(function (g) { L.push(g.title + (g.pill ? ' · ' + g.pill : '') + (g.a ? ' ' + g.a : '')); g.rows.forEach(function (r) { L.push('   ' + r.pill + (r.note ? ' · ' + r.note : '') + ' ' + r.a); }); });
   L.push('', d.settle ? d.settle.l + ' ' + d.settle.v + ' · ' + d.closeV : d.closeL + ': ' + d.closeV);
+  if (d.note) L.push('', d.note);
   return L.join('\n');
 }
 var WST_COL = { ok: '#14563A', bad: '#B3261E', mute: '#5B6660', info: '#243C8F', warn: '#B54708' };
 function wstCanvas(d) {
   var W = 840, PAD = 36, F = "'IBM Plex Sans Arabic', sans-serif", hdr = 130, RH = 54, RS = 58, i, H;
   H = hdr + 20 + d.sums.reduce(function (a, x) { return a + RH + (x.sub ? 26 : 0); }, 0) + 24 + d.days.reduce(function (a, g) { return a + 64 + g.rows.length * 50 + (g.rows.length ? 12 : 0); }, 0) + 120;
+  var tx = document.createElement('canvas').getContext('2d'); tx.font = '400 24px ' + F; /* ملاحظة المالك أسفل الكشف (ظ148) */
+  var nl = []; if (d.note) d.note.split('\n').forEach(function (l) { nl = nl.concat(wrapLines(tx, l || ' ', W - 2 * PAD)); }); var nH = nl.length ? nl.length * 38 + 36 : 0; H += nH;
   var c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'); x.direction = 'rtl';
   var fit = function (t, w, px, wt) { var z = px; x.font = wt + ' ' + z + 'px ' + F; while (z > 18 && x.measureText(t).width > w) { z -= 2; x.font = wt + ' ' + z + 'px ' + F; } };
   x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H); x.fillStyle = '#14563A'; x.fillRect(0, 0, W, hdr);
@@ -5898,6 +5901,7 @@ function wstCanvas(d) {
   });
   var cc = d.closeTone === 'bad' ? '#B3261E' : d.closeTone === 'ok' ? '#14563A' : '#5B6660';
   x.fillStyle = cc; x.fillRect(0, y, W, 84); x.fillStyle = '#FFFFFF'; x.textAlign = 'right'; x.font = '600 28px ' + F; x.fillText(d.settle ? d.settle.l : d.closeL, W - PAD, y + 52); x.textAlign = 'left'; x.font = '700 34px ' + F; x.fillText(d.settle ? d.settle.v + ' · ' + d.closeV : d.closeV, PAD, y + 54);
+  if (nH) { x.fillStyle = '#F4F5F2'; x.fillRect(0, y + 84, W, nH); x.fillStyle = '#3A443F'; x.textAlign = 'right'; x.font = '400 24px ' + F; nl.forEach(function (l, i) { x.fillText(l, W - PAD, y + 84 + 36 + i * 38); }); }
   x.fillStyle = '#8A948E'; x.textAlign = 'center'; x.font = '500 20px ' + F; x.fillText('مطبخ عهد', W / 2, H - 20);
   return c;
 }
@@ -5916,16 +5920,16 @@ function wstSend(w, o, how) {
 }
 /* «هذا الأسبوع»: من آخر جمعة (اليوم إن كان جمعة) حتى اليوم؛ والاختيار الحر من/إلى يبقى (المالك 2026-11-25) */
 function wstWeekFrom() { var d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() - 5 + 7) % 7); return d.toISOString().slice(0, 10); }
-function wstOpen(w) { var d = S.settings.wstOpt || {}; openSh({ t: 'wst', wid: w.id }, { from: d.f || wstWeekFrom(), to: d.t || today(), sum: d.s === '1' ? '1' : '0', det: d.d === '0' ? '0' : '1' }); }
+function wstOpen(w) { var d = S.settings.wstOpt || {}; openSh({ t: 'wst', wid: w.id }, { from: d.f || wstWeekFrom(), to: d.t || today(), sum: d.s === '1' ? '1' : '0', det: d.d === '0' ? '0' : '1', note: d.n || '' }); }
 /* خيارات كشف العامل تبقى على آخر ضبط (لكل العمال): الخيارات، والفترة إن لم تكن «هذا الأسبوع» (المالك 2026-12-03) */
-function wstAuto(o) { var wk0 = o.from === wstWeekFrom() && o.to === today(), v = { s: o.sum ? '1' : '0', d: o.det ? '1' : '0', f: wk0 ? '' : o.from, t: wk0 ? '' : o.to }; if (JSON.stringify(S.settings.wstOpt || {}) !== JSON.stringify(v)) { S.settings.wstOpt = v; save(); } }
-function wstOpts() { var f = fv('from') || wstWeekFrom(), t = fv('to') || today(); if (t > today()) t = today(); if (f > t) f = t; return { from: f, to: t, sum: fv('sum') === '1', det: fv('det') !== '0' }; }
+function wstAuto(o) { var wk0 = o.from === wstWeekFrom() && o.to === today(), v = { s: o.sum ? '1' : '0', d: o.det ? '1' : '0', f: wk0 ? '' : o.from, t: wk0 ? '' : o.to, n: o.note || '' }; if (JSON.stringify(S.settings.wstOpt || {}) !== JSON.stringify(v)) { S.settings.wstOpt = v; save(); } }
+function wstOpts() { var f = fv('from') || wstWeekFrom(), t = fv('to') || today(); if (t > today()) t = today(); if (f > t) f = t; return { from: f, to: t, sum: fv('sum') === '1', det: fv('det') !== '0', note: fv('note') || '' }; }
 function wstSheet(sh) {
   if (sh.t !== 'wst') return null;
   var w = wk(sh.wid); if (!fv('from')) A.form.from = wstWeekFrom(); if (!fv('to')) A.form.to = today(); if (!fv('sum')) A.form.sum = '0'; if (!fv('det')) A.form.det = '1';
   var o = wstOpts(), d = wstDoc(w, o.from, o.to, o); wstAuto(o);
   return { title: 'كشف ' + w.name, sub: 'اختر الفترة وما يظهر في الكشف',
-    fields: [fPhotoView(wstCanvas(d).toDataURL('image/png'), true, true), fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today()),
+    fields: [fPhotoView(wstCanvas(d).toDataURL('image/png'), true, true), fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today()), fArea('note', 'ملاحظة', ''),
       fStateGrid(['ما يظهر في الكشف', ['sum', 'ملخص الإجماليات في الأعلى'], ['det', 'حركات المكافآت والخصومات بتواريخها']], [['1', 'إظهار'], ['0', 'إخفاء']])],
     acts: [X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { wstSend(w, o, 'png'); } }), X({ title: 'تنزيل PDF', icon: 'i-download', go: function () { wstSend(w, o, 'pdf'); } }), X({ title: 'نسخ النص', icon: 'i-list', go: function () { wstSend(w, o, 'txt'); } })],
     ft: { label: 'مشاركة', ok: true, go: function () { shut(); wstSend(w, o, 'share'); } } };
