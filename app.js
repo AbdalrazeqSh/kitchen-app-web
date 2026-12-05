@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.277';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.278';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2311,7 +2311,7 @@ function gwHamFund() { return (S.funds || []).filter(function (f) { return f.w &
 function gwImport(rows) { /* صفوف الشيت التي ليست في التطبيق (من تطبيق حميدا): تُضاف حركات بعلامة gwIn وتُعلَّم مُرسَلة فلا تعود إلى الشيت */
   var f = gwHamFund(), sent = S.settings.shSent = S.settings.shSent || {}, n = 0; if (!f) return 0;
   rows.forEach(function (r) { var a = r2(r.i || r.o || 0); if (!r.d || !(a > 0)) return;
-    var m = { id: mid(S.fm, 'm'), date: r.d, h: f.id, dir: r.i ? 'in' : 'out', cur: 'ils', amt: a, ils: 0, rate: 0, note: String(r.n || '').trim(), gwIn: 1 };
+    var m = { id: mid(S.fm, 'm'), date: r.d, h: f.id, dir: r.i ? 'in' : 'out', cur: 'ils', amt: a, ils: 0, rate: 0, note: String(r.n || '').trim(), gwN: String(r.n || '').trim(), gwIn: 1 };
     S.fm.push(m); sent[m.id] = 1; n++; });
   return n;
 }
@@ -2355,7 +2355,7 @@ function gwHamPull(force) {
     (S.fm || []).forEach(function (m) { if (m.h !== f.id || !m.void || m.gwIn || m.date < GW_FROM) return; var st = +sent[m.id] || 0; if (st === 2 && !m.gwDel) { var r1 = gwFind(L, m, false); if (r1) r1.used = true; var r2_ = gwFind(L, { dir: m.dir === 'in' ? 'out' : 'in', amt: m.amt }, true); if (r2_) r2_.used = true; } });
     mv.filter(function (m) { return !m.gwIn; }).concat(mv.filter(function (m) { return m.gwIn; })).forEach(function (m) { m._r = gwFind(L, m, false); if (m._r) m._r.used = true; });
     L.forEach(function (r) { if (!r.used) imp.push(r); });
-    mv.forEach(function (m) { var hit = !!m._r; delete m._r; if (hit && !m.gwIn && !(+sent[m.id] > 0)) { sent[m.id] = 1; ch++; } /* موجودة في الشيت (كتبتها حميدا): تُعلَّم مُرسَلة فلا تُكتب ثانيةً */ if (!hit && m.gwIn) { m.void = true; sent[m.id] = 2; ch++; } }); /* حذفتها حميدا من الشيت: تُلغى هنا ويبقى سجلها */
+    mv.forEach(function (m) { var hit = !!m._r; if (hit && m.gwIn) { var t_ = String(m._r.n || '').trim(); if (t_ && t_ !== m.gwN && t_ !== m.note) { m.note = t_; ch++; } if (t_) m.gwN = t_; } /* ما عدّلته حميدا في بيان صفها بالشيت يصل حركتها هنا (المطابقة بالتاريخ والمبلغ لا بالنص) */ delete m._r; if (hit && !m.gwIn && !(+sent[m.id] > 0)) { sent[m.id] = 1; ch++; } /* موجودة في الشيت (كتبتها حميدا): تُعلَّم مُرسَلة فلا تُكتب ثانيةً */ if (!hit && m.gwIn) { m.void = true; sent[m.id] = 2; ch++; } }); /* حذفتها حميدا من الشيت: تُلغى هنا ويبقى سجلها */
     ch += gwImport(imp);
     if (ch) { save(); try { render('morph'); } catch (e) {} }
     return true;
