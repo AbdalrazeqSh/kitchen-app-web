@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.299';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.300';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5317,12 +5317,15 @@ function wrData(from, to) {
   var cg = { in: {}, out: {} }; fmOn().forEach(function (m) { if (!wrIn(m.date, from, to)) return; var c0 = catOf(m); if (c0 === 'xfer' || c0 === 'adj') return; var ps = catParts(m); ps.forEach(function (p, ix) { var c = p.c, f = p.f, g = cg[m.dir === 'in' ? 'in' : 'out'], o = g[c] = g[c] || { n: c === 'inst' ? 'من الطبخ الخارجي' : catName(c), i: 0, u: 0, ca: 0, cu: 0 }; var am = ps.length > 1 ? (ix === 0 ? r2(m.amt * f) : r2(m.amt - r2(m.amt * ps[0].f))) : m.amt, il = m.ils > 0 ? (ps.length > 1 ? (ix === 0 ? r2(m.ils * f) : r2(m.ils - r2(m.ils * ps[0].f))) : m.ils) : 0; if (m.cur === 'usd') { o.u = r2(o.u + am); if (il > 0) { o.ca = r2(o.ca + il); o.cu = r2(o.cu + am); } } else o.i = r2(o.i + am); }); }); /* ca/cu: الدولار المكتوب له شيكل يُحسب في المكافئ بمبلغه الفعلي لا بآخر سعر (المالك 2026-11-30) */
   var cl = function (g) { return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return (b.i + b.u * (D.rate || 1)) - (a.i + a.u * (D.rate || 1)); }); };
   D.cIn = cl(cg.in); D.cOut = cl(cg.out); var sx = function (a, k) { return r2(a.reduce(function (z, o) { return z + o[k]; }, 0)); }; D.inCa = sx(D.cIn, 'ca'); D.inCu = sx(D.cIn, 'cu'); D.outCa = sx(D.cOut, 'ca'); D.outCu = sx(D.cOut, 'cu');
+  /* أساس تقييم واحد للوارد والمصروفات والصافي وتكلفة القدر: الدولار المكتوب له شيكل بمبلغه الفعلي والباقي بآخر سعر (المالك 2026-12-05: 31,968.64 − 28,027 ≠ 3,900.61) */
+  var eqIO = function (f, t) { var r = { inn: 0, out: 0 }; fmOn().forEach(function (m) { if (!wrIn(m.date, f, t)) return; var c0 = catOf(m); if (c0 === 'xfer' || c0 === 'adj') return; var v = m.cur === 'usd' ? (m.ils > 0 ? m.ils : m.amt * (D.rt || 0)) : m.amt; r[m.dir === 'in' ? 'inn' : 'out'] += v; }); return { inn: r2(r.inn), out: r2(r.out) }; };
+  var EQ = eqIO(from, to); D.net = r2(EQ.inn - EQ.out);
   var OP = ownData(pr.from, pr.to), opc = function (out, q) { return { c: r2(out), q: q, per: q > 0 ? r2(out / q) : 0 }; };
   /* كل مصروفات الفترة بالشيكل: الشيكل + الدولار (بسعره المسجَّل في الحركة أو آخر سعر صرف) */
   D.rate = lastRate(); var opAll = function (O) { return r2(O.T.outI + O.T.outU * D.rate); };
-  D.opAll = opAll(OD); D.opNoRate = OD.T.outU > 0 && !(D.rate > 0);
-  D.pc = opc(D.opAll, A1.pots); D.ppc = opc(opAll(OP), P.pots);
-  D.pnet = r2(OP.P.i.inn + OP.P.u.inn * D.rt - OP.P.i.out - OP.P.u.out * D.rt);
+  D.opAll = EQ.out; D.opNoRate = OD.T.outU > 0 && !(D.rate > 0);
+  D.pc = opc(D.opAll, A1.pots); D.ppc = opc(eqIO(pr.from, pr.to).out, P.pots);
+  var EQP = eqIO(pr.from, pr.to); D.pnet = r2(EQP.inn - EQP.out);
   /* الأسبوع القادم: طبخات مخططة بعد نهاية الفترة، وتوريدات قادمة */
   D.nxB = plans().filter(function (z) { return z.date > to; }); D.nxPots = r2(D.nxB.reduce(function (a, z) { return a + (z.pots || 0); }, 0));
   D.outNames = []; ledgers().forEach(function (l) { itemsIn(l.id).forEach(function (it) { var q = E.balance(S, l.id, it.id), st = stStatus(q, it.id); if (alertable(l, it, q) && st.rank === 0 && D.outNames.length < 40) D.outNames.push(it.name); }); });
