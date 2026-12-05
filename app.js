@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.281';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.282';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -6792,7 +6792,7 @@ function pgWorker() {
   if (nOpen > 0) items.push(X({ more: true, icon: 'i-chevU', icTone: 'mute', title: 'طيّ إلى هذا الأسبوع', go: function () { setN(0); } }));
   bl.push(B('rows', { title: 'السجل', items: items, all: true, empty: 'لا حركات بعد' }));
   if (w.stints && w.stints.length) bl.push(B('rows', { title: 'فترات العمل', items: stintRows(w, false) }));
-  bl.push(B('rows', { title: 'الكشف', items: [X({ icon: 'i-doc', icTone: 'info', title: 'كشف حساب ' + monthLabel(ym0), sub: 'صورة للمشاركة', chev: true, go: function () { wstOpen(w); } })] }));
+  bl.push(B('rows', { title: 'الكشف', items: [X({ icon: 'i-doc', icTone: 'info', title: 'كشف حساب', chev: true, go: function () { wstOpen(w); } })] }));
   return bl;
 }
 
