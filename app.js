@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.287';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.288';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -422,7 +422,7 @@ var A = {
 };
 var UNDO = null, TK = 0;
 /* تفضيلات العرض (ترتيب القوائم، تصفية المخزن/الوصفات، المؤرشفون) تُحفظ على هذا الجهاز وتعود بعد إغلاق التطبيق (المالك 2026-11-23: «بطفي التطبيق وبرجع بلاقيه مترتب بشيء جديد») */
-var VIEWK = ['sort', 'sg', 'kindF', 'showArch', 'hideZero'], VIEWJ = '';
+var VIEWK = ['sort', 'sg', 'kindF', 'showArch', 'hideZero', 'wkBal'], VIEWJ = '';
 function loadView() {
   try {
     var v = JSON.parse(localStorage.getItem('kitchen_view') || '{}');
@@ -6513,10 +6513,10 @@ function weekBlock(W) {
   };
   var rows = W.map(function (w) {
     var tot = days.filter(function (d) { var a = E.attOn(S, d.date, w.id), st = a ? stat(a.st) : null; return st && st.mult > 0; }).length;
-    return { name: w.name, go: function () { open('worker', { wid: w.id }); }, cells: days.map(function (d) { return cell(w, d); }), tot: String(tot) };
+    return { name: w.name, hasBal: !!A.wkBal, bal: A.wkBal ? money(wBal(w)) : '', go: function () { open('worker', { wid: w.id }); }, cells: days.map(function (d) { return cell(w, d); }), tot: String(tot) };
   });
   var legend = (S.stats || []).filter(function (t) { return !t.sys; }).map(function (t) { var tn = T[t.tone] || T.mute; return { t: wkLetter(t), l: t.name, bg: tn[0], fg: tn[1], bd: '0' }; }).concat([{ t: '·', l: 'لم يُسجَّل', bg: WK_EMPTY.bg, fg: WK_EMPTY.fg, bd: WK_EMPTY.bd }]);
-  return B('week', { wk: { title: dlong(days[0].date).replace(/ \d{4}$/, '') + ' – ' + dlong(days[6].date).replace(/ \d{4}$/, ''), prev: function () { setState({ wkOff: off - 1 }); }, next: off < 0 ? function () { setState({ wkOff: off + 1 }); } : noop, days: days, rows: rows, legend: legend } });
+  return B('week', { wk: { title: dlong(days[0].date).replace(/ \d{4}$/, '') + ' – ' + dlong(days[6].date).replace(/ \d{4}$/, ''), prev: function () { setState({ wkOff: off - 1 }); }, next: off < 0 ? function () { setState({ wkOff: off + 1 }); } : noop, days: days, rows: rows, legend: legend, balGo: function () { setState({ wkBal: !A.wkBal }); }, balBg: A.wkBal ? '#E7EFE9' : 'transparent', balFg: A.wkBal ? '#14563A' : '#8A948E' } });
 }
 function pgWorkers() {
   var m = A.wmode, bl = [], W = activeW(), td = today(), wd = E.wDay(S, td), hol = isHol();
