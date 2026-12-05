@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.297';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.298';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5887,17 +5887,19 @@ function wstCanvas(d) {
   var PC = { ok: ['#DFF1E7', '#14563A'], warn: ['#FFF1D6', '#6B3F00'], bad: ['#FDE7E4', '#8E1B10'], info: ['#E6EBFA', '#243C8F'], mute: ['#ECEEEA', '#46504B'] };
   var pill = function (txt, tone, xl, yc) { var c = PC[tone] || PC.mute, w2; x.font = '500 20px ' + F; w2 = x.measureText(txt).width + 28; x.fillStyle = c[0]; x.beginPath(); if (x.roundRect) x.roundRect(xl, yc - 17, w2, 34, 17); else x.rect(xl, yc - 17, w2, 34); x.fill(); x.fillStyle = c[1]; x.textAlign = 'center'; x.fillText(txt, xl + w2 / 2, yc + 7); return w2; };
   /* عمود مبالغ ثابت وعمود غمامات ثابت: المبلغ يُرصّ على حافة العمود (أرقامه تحت بعضها) والغمامة في مكان واحد مهما كبر الرقم أو صار صفرًا (المالك 2026-12-05) */
-  var AW = 90; d.days.forEach(function (g) { if (g.a) { x.font = '500 27px ' + F; AW = Math.max(AW, x.measureText(g.a).width); } g.rows.forEach(function (r) { if (r.a) { x.font = '500 25px ' + F; AW = Math.max(AW, x.measureText(r.a).width); } }); });
-  var ER = PAD + AW, XL = ER + 18;
+  /* الإشارة (+/−) عمود خاص يلاصق الغمامة والرقم وحدَه يُرصّ على حافة عمود الأرقام: فلا تنزاح خانات الأرقام بوجود الإشارة (المالك 2026-12-05: «خربت الأرقام») */
+  var splitA = function (t) { var m = /^([+\u2212\-\u2013])\s*(.*)$/.exec(t || ''); return m ? { s: m[1], n: m[2] } : { s: '', n: t || '' }; };
+  var AW = 90, SW = 0; d.days.forEach(function (g) { if (g.a) { x.font = '500 27px ' + F; AW = Math.max(AW, x.measureText(g.a).width); } g.rows.forEach(function (r) { var q = splitA(r.a); if (q.s) SW = 28; if (q.n) { x.font = '500 25px ' + F; AW = Math.max(AW, x.measureText(q.n).width); } }); });
+  var ER = PAD + AW + SW, XL = ER + 18, NR = ER - SW;
   d.days.forEach(function (g, gi) {
     var hh = g.rows.length ? 56 : 64; if (gi) { x.fillStyle = '#E6E9E4'; x.fillRect(PAD, y, W - 2 * PAD, 2); }
     x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '500 27px ' + F; x.fillText(g.title, W - PAD, y + 40);
-    if (g.a) { x.textAlign = 'right'; x.font = '500 27px ' + F; x.fillStyle = '#1B2421'; x.fillText(g.a, ER, y + 40); }
+    if (g.a) { x.textAlign = 'right'; x.font = '500 27px ' + F; x.fillStyle = '#1B2421'; x.fillText(g.a, NR, y + 40); }
     if (g.pill) pill(g.pill, g.pillTone, XL, y + 30);
     y += hh;
     g.rows.forEach(function (r) {
       var xl2 = XL, col = PC[r.tone] ? PC[r.tone][1] : '#1B2421';
-      x.textAlign = 'right'; x.font = '500 25px ' + F; x.fillStyle = col; if (r.a) x.fillText(r.a, ER, y + 34);
+      x.textAlign = 'right'; x.font = '500 25px ' + F; x.fillStyle = col; if (r.a) { var q = splitA(r.a); x.fillText(q.n, NR, y + 34); if (q.s) x.fillText(q.s === '+' ? '+' : '\u2212', ER, y + 34); }
       var pw = pill(r.pill, r.pillTone, xl2, y + 25);
       if (r.note) { x.textAlign = 'left'; x.fillStyle = '#5B6660'; fit(r.note, W - xl2 - pw - 16 - PAD - 120, 22, 400); x.fillText(r.note, xl2 + pw + 16, y + 33); }
       y += 50;
