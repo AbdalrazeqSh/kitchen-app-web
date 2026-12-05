@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.294';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.295';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -719,7 +719,7 @@ function wTone(e) { return (WCAT[wCat(e)] || [0, 'mute'])[1]; }
 function wlOn() { return (S.wl || []).filter(function (e) { return !e.void; }); } /* حركات العمال السارية: الملغاة تبقى في السجل ولا تُحتسب */
 function wViol(w) { return wlOn().filter(function (e) { return e.w === w.id && e.kind === 'viol'; }).sort(function (a, b) { return b.ts - a.ts; }); }
 /* مخالفات الفترة المفتوحة (ظ147): ما بعد آخر دفع أسبوع للعامل (وإلا آخر 8 أيام)؛ المنتهية تبقى في سجله وكشفه */
-function wViolOpen(w) { var l = ''; wlOn().forEach(function (e) { if (e.w === w.id && isSettleE(e) && e.date > l) l = e.date; }); if (!l) { var d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 8); l = d.toISOString().slice(0, 10); } return wViol(w).filter(function (e) { return e.date > l; }); }
+function wViolOpen(w) { var l = ''; wlOn().forEach(function (e) { if (e.w === w.id && e.kind === 'pay' && !/^سلفة/.test(e.note || '') && e.date > l) l = e.date; }); if (!l) { var d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 8); l = d.toISOString().slice(0, 10); } return wViol(w).filter(function (e) { return e.date > l; }); }
 function wToday(w) { return wlOn().filter(function (e) { return e.w === w.id && e.kind !== 'open' && e.kind !== 'viol' && e.date === today(); }); }
 function wOpenAmt(w) { return E.wSum(S, w.id, ['open']); }
 function setStat(wid, sid, date) { E.setAtt(S, date || today(), wid, sid); save(); shut(); }
@@ -6553,7 +6553,7 @@ function pgWorkers() {
         end: st && st.id !== 'h' ? money(E.attAmt(a)) : '', chev: true, go: function () { openSh({ t: 'status', wid: w.id }); }, lp: function () { wQa(w); } });
     }
     var nv = wViolOpen(w).length;
-    return X({ title: w.name, sub: wLastPay(w) ? 'آخر دفعة: ' + wLastPay(w) : '', tag: nv ? 'مخالفات ' + nv : '', tagTone: 'bad', end: balTxt(b), endTone: b === 0 ? '' : balTone(b), chev: true,
+    return X({ title: w.name, sub: wLastPay(w) ? 'آخر دفعة: ' + wLastPay(w) : '', tag: nv ? pl(nv, 'مخالفة واحدة', 'مخالفتان', 'مخالفات') : '', tagTone: 'bad', end: balTxt(b), endTone: b === 0 ? '' : balTone(b), chev: true,
       go: function () { open('worker', { wid: w.id }); }, lp: function () { wQa(w); } });
   };
   /* الحضور: «بلا تسجيل» أولًا ثم «سُجّل»، ولكل عامل أيقونة بلون حالته */
