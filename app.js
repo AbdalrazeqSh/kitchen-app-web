@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.273';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.274';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -6758,7 +6758,7 @@ function pgWorker() {
     X({ title: 'مسحوبات', icon: 'i-minus', tone: 'bad', go: ent('مسحوبات') }),
     X({ title: 'خصم', icon: 'i-minus', tone: 'bad', go: ent('خصم') }),
     X({ title: 'مخالفة', icon: 'i-alert', tone: 'warn', go: ent('مخالفة') }),
-    X({ title: 'اليومية', icon: 'i-pencil', tone: 'mute', go: function () { openSh({ t: 'wwage', wid: w.id }, { wage: String(w.daily || ''), wfrom: today() }); } })
+    X({ title: 'اليومية', icon: 'i-pencil', tone: 'mute', go: function () { openSh({ t: 'wwage', wid: w.id }, { wage: String(w.daily || ''), wfrom: today(), wscope: 'all' }); } })
   ] }));
   if (mc.bonus || mc.ded || mc.pay) bl.push(B('kpi', { items: [
     X({ label: 'إضافات', value: money(mc.bonus), endTone: mc.bonus ? 'ok' : undefined, sub: 'هذا الأسبوع' }),
@@ -7098,6 +7098,7 @@ function shDesc() {
             tag: money(r2(w.daily * t.mult + t.bonus)), tagTone: t.tone, sel: !!ca && ca.st === t.id, go: function () { setStat(w.id, t.id, sd); } });
         }),
         add: { label: '+ إضافة حالة حضور جديدة', go: function () { openSh({ t: 'addStat' }, { name: '', mult: '1', bonus: '' }); } },
+        add2: { label: '+ يومية بمبلغ آخر لهذا اليوم', go: function () { openSh({ t: 'wwage', wid: w.id }, { wscope: 'one', wage: String(ca ? ca.d : w.daily || ''), wfrom: sd }); } },
         ft: { label: 'كشف حساب ' + w.name, ok: true, go: function () { open('worker', { wid: w.id }); } } };
       break;
     }
@@ -7127,8 +7128,9 @@ function shDesc() {
     }
     case 'wwage': {
       var ww = wk(sh.wid), nw = num('wage'), wfrom = fv('wfrom') || today();
-      R = { title: 'يومية ' + ww.name, fields: [fText('wage', 'اليومية الجديدة (₪)', String(ww.daily || ''), 'decimal'), fDate('wfrom', 'تسري من', '', today())],
-        ft: { label: 'حفظ اليومية', ok: nw > 0 && nw !== ww.daily && /^\d{4}-\d\d-\d\d$/.test(wfrom), go: function () { doWage(sh.wid); } } };
+      var one = fv('wscope') === 'one', cur1 = one ? E.attOn(S, wfrom, sh.wid) : null;
+      R = { title: 'يومية ' + ww.name, fields: [fSeg('wscope', '', [['all', 'من تاريخ فصاعدًا'], ['one', 'ليوم واحد فقط']]), fText('wage', one ? 'يومية هذا اليوم (₪)' : 'اليومية الجديدة (₪)', String(ww.daily || ''), 'decimal'), fDate('wfrom', one ? 'اليوم' : 'تسري من', '', today())],
+        ft: { label: one ? 'حفظ يومية اليوم' : 'حفظ اليومية', ok: nw > 0 && (one ? !cur1 || cur1.d !== nw : nw !== ww.daily) && /^\d{4}-\d\d-\d\d$/.test(wfrom), go: function () { doWage(sh.wid); } } };
       break;
     }
     case 'addWorker': {
@@ -7520,6 +7522,11 @@ function doIssue(it, l) {
 }
 function doWage(wid) {
   var w = wk(wid), nw = num('wage'), from = fv('wfrom') || today(), n = 0, was = w.daily;
+  if (fv('wscope') === 'one') { /* يومية ليوم واحد: لا تمس يومية العامل العامة ولا غير هذا اليوم؛ بلا تسجيل حضور سابق يُسجَّل حضورًا */
+    var a1 = E.attOn(S, from, wid); if (!a1) a1 = E.setAtt(S, from, wid, 'p'); var was1 = a1.d; a1.d = nw;
+    audit('يومية «' + w.name + '» ليوم ' + from + ' من ' + money(was1) + ' إلى ' + money(nw));
+    shut(); mutated('يومية ' + w.name + ' ' + money(nw) + ' ليوم ' + dshow(from)); return;
+  }
   (S.att || []).forEach(function (a) { if (a.w === wid && a.date >= from && a.d !== nw) { a.d = nw; n++; } });
   w.wages = (w.wages || []).concat([{ from: from, was: was, now: nw, ts: Date.now() }]); w.daily = nw;
   audit('تعديل يومية «' + w.name + '» من ' + money(was) + ' إلى ' + money(nw) + ' اعتبارًا من ' + from);
