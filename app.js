@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.278';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.279';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5999,7 +5999,8 @@ function smsSheet(sh) {
    {الاسم} في النص يُستبدل باسم كل عامل. الإرسال من التطبيق مباشرة عبر إضافة أندرويد (نفس إضافة المخيمات)،
    وبدونها تُفتح رسالة واحدة جاهزة بكل الأرقام في تطبيق الرسائل. آخر الرسائل تُحفظ للإعادة. الرقم يُحفظ في سجل العامل (w.phone). */
 function wsmsRecent() { var c = (S.settings.wSmsRecent = S.settings.wSmsRecent || []); return c; }
-function wsmsText(tpl, w) { return String(tpl || '').replace(/\{الاسم\}/g, w.name || '').replace(/[ \t]{2,}/g, ' ').trim(); }
+function wsmsDue(w) { var b = w && w.id ? wBal(w) : 0; return b > 0.004 ? money(b) + ' ₪' : b < -0.004 ? 'مدفوع زيادة ' + money(-b) + ' ₪' : 'خالص'; } /* {المستحق}: رصيد العامل الآن لكل عامل بحسابه؛ يُحسب لحظة الإرسال */
+function wsmsText(tpl, w) { return String(tpl || '').replace(/\{المستحق\}/g, wsmsDue(w)).replace(/\{الاسم\}/g, w.name || '').replace(/[ \t]{2,}/g, ' ').trim(); }
 function wsmsSel() { return (fv('sel') || '').split(',').filter(Boolean); }
 function wsmsKeep(tpl) { var r = wsmsRecent().filter(function (x) { return x !== tpl; }); r.unshift(tpl); S.settings.wSmsRecent = r.slice(0, 8); }
 function wsmsSendAll(list, tpl) {
@@ -6007,6 +6008,7 @@ function wsmsSendAll(list, tpl) {
   if (!list.length) return;
   if (SMSX.run) { say('جارٍ إرسال رسائل سابقة، انتظر'); return; }
   wsmsKeep(tpl); audit('رسالة جماعية إلى ' + pl(list.length, 'عامل واحد', '2 عامل', 'عمال') + ': ' + tpl.slice(0, 60)); save();
+  if (!nat && /\{المستحق\}/.test(tpl)) { say('رسالة لكل عامل بمبلغه تُرسَل من التطبيق المثبّت فقط'); return; }
   if (!nat) { shut(); window.location.href = 'sms:' + list.map(function (w) { return smsNum(w.phone); }).join(',') + '?body=' + encodeURIComponent(wsmsText(tpl, { name: '' })); say('فُتحت الرسالة جاهزة في تطبيق الرسائل'); return; }
   SMSX.run = true; shut(); say('جارٍ إرسال ' + pl(list.length, 'رسالة واحدة', '2 رسالة', 'رسائل') + '…');
   var step = function () {
@@ -6033,7 +6035,7 @@ function wsmsSheet(sh) {
    كل إرسال (مخيمات، عمال، مخيم واحد) يمرّ من نافذة «تأكيد الإرسال»: المستلمون والنص النهائي لكل واحد، النص قابل للتعديل
    واستبدال برسالة جاهزة، وصف المستلم يُستبعد بضغطة؛ ولا إرسال إلا بزر التأكيد الصريح (المالك 2026-11-24: «أي ضغطة بتنتشر
    الرسائل حتى لو أخطأت»). الرسائل الجاهزة S.settings.smsLib = [{id, kind: 'camp'|'worker', name, text}]. */
-var SMSLIB_H = { camp: 'المتاح: {المخيم} {المندوب} {الأصناف} {الوقت} {المكان}', worker: 'يمكنك كتابة {الاسم} ليُستبدل باسم كل عامل' };
+var SMSLIB_H = { camp: 'المتاح: {المخيم} {المندوب} {الأصناف} {الوقت} {المكان}', worker: 'المتاح: {الاسم} {المستحق} لكل عامل بحسابه' };
 function smsLib(kind) { return (S.settings.smsLib || []).filter(function (m) { return m.kind === kind; }); }
 /* مخيمات للرسالة: طعام اليوم افتراضيًا؛ والرسالة الحرة (من قائمة المستفيدين) كل المخيمات الفعّالة بلا ارتباط بالطبخ (المالك 2026-12-04) */
 function campsAny() { var t = campsToday(), m = {}; t.forEach(function (c) { m[c.g.id] = c; }); return bens().map(function (g) { return m[g.id] || { g: g, dishes: '' }; }); }
