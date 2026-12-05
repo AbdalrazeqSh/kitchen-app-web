@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.291';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.292';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5894,7 +5894,7 @@ function wstCanvas(d) {
     y += hh;
     g.rows.forEach(function (r) {
       var xl2 = PAD, col = PC[r.tone] ? PC[r.tone][1] : '#1B2421';
-      x.textAlign = 'left'; x.font = '500 25px ' + F; x.fillStyle = col; x.fillText(r.a, PAD, y + 34); xl2 = r.a ? PAD + x.measureText(r.a).width + 18 : PAD;
+      x.textAlign = 'left'; x.font = '500 25px ' + F; x.fillStyle = col; x.fillText(r.a, PAD, y + 34); xl2 = r.a ? PAD + x.measureText(r.a).width + 18 : xl;
       var pw = pill(r.pill, r.pillTone, xl2, y + 25);
       if (r.note) { x.textAlign = 'left'; x.fillStyle = '#5B6660'; fit(r.note, W - xl2 - pw - 16 - PAD - 120, 22, 400); x.fillText(r.note, xl2 + pw + 16, y + 33); }
       y += 50;
