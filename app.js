@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.298';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.299';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -5927,7 +5927,7 @@ function wstSend(w, o, how) {
 }
 /* «هذا الأسبوع»: من آخر جمعة (اليوم إن كان جمعة) حتى اليوم؛ والاختيار الحر من/إلى يبقى (المالك 2026-11-25) */
 function wstWeekFrom() { var d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() - 5 + 7) % 7); return d.toISOString().slice(0, 10); }
-function wstOpen(w) { var d = S.settings.wstOpt || {}; openSh({ t: 'wst', wid: w.id }, { from: d.f || wstWeekFrom(), to: d.t || today(), sum: d.s === '1' ? '1' : '0', det: d.d === '0' ? '0' : '1', note: d.n || '' }); }
+function wstOpen(w) { var d = S.settings.wstOpt || {}, live = !d.t || d.t >= today(); /* فترة حرة انتهت قبل اليوم لا تُستعاد: كشف يُرسل للعامل يجب أن يشمل ما دُفع له اليوم (المالك 2026-12-05: «مستحق 636» وقد قُبض اليوم) */ openSh({ t: 'wst', wid: w.id }, { from: live && d.f || wstWeekFrom(), to: live && d.t || today(), sum: d.s === '1' ? '1' : '0', det: d.d === '0' ? '0' : '1', note: d.n || '' }); }
 /* خيارات كشف العامل تبقى على آخر ضبط (لكل العمال): الخيارات، والفترة إن لم تكن «هذا الأسبوع» (المالك 2026-12-03) */
 function wstAuto(o) { var wk0 = o.from === wstWeekFrom() && o.to === today(), v = { s: o.sum ? '1' : '0', d: o.det ? '1' : '0', f: wk0 ? '' : o.from, t: wk0 ? '' : o.to, n: o.note || '' }; if (JSON.stringify(S.settings.wstOpt || {}) !== JSON.stringify(v)) { S.settings.wstOpt = v; save(); } }
 function wstOpts() { var f = fv('from') || wstWeekFrom(), t = fv('to') || today(); if (t > today()) t = today(); if (f > t) f = t; return { from: f, to: t, sum: fv('sum') === '1', det: fv('det') !== '0', note: fv('note') || '' }; }
