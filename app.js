@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.284';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.285';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -6779,7 +6779,7 @@ function pgWorker() {
   Object.keys(dts).forEach(function (d) { (wkMap[wkOf(d)] = wkMap[wkOf(d)] || []).push(d); });
   var wks = Object.keys(wkMap).filter(function (k) { return k !== cur0; }).sort().reverse(), nOpen = Math.min((A.wkm || {})[w.id] || 0, wks.length);
   var wkLab = function (k) { var e = ownAddDays(k, 6), m1 = +k.slice(5, 7), m2 = +e.slice(5, 7); return +k.slice(8) + (m1 !== m2 ? ' ' + MN[m1 - 1] : '') + ' – ' + (+e.slice(8)) + ' ' + MN[m2 - 1]; };
-  var wkBal = function (k) { return balTxtTo(wBalBefore(w, ownAddDays(k, 7))); }; /* رصيد العامل في آخر كل أسبوع (ظ145) */
+  var wkBal = function (k) { var v = wBalBefore(w, ownAddDays(k, 7)); return v > 0 ? money(v) + ' ₪' : v < 0 ? 'للمطبخ ' + money(-v) + ' ₪' : 'خالص'; }; /* رصيد العامل في آخر كل أسبوع (ظ145) */
   var dayRows = function (d) {
     var es = ents.filter(function (e) { return e.date === d; }).sort(function (x, y) { return (x.void ? 1 : 0) - (y.void ? 1 : 0) || x.ts - y.ts; }), head, tg = es.length > 0, r = [];
     if (d === d0) head = X({ tight: tg, title: 'اليوم', tag: st ? st.name : '', tagTone: st ? st.tone : 'mute', end: st && a.st !== 'h' ? money(E.attAmt(a)) : '', chev: true, go: function () { openSh({ t: 'status', wid: w.id }); } });
@@ -6789,8 +6789,8 @@ function pgWorker() {
   var setN = function (n) { var m = Object.assign({}, A.wkm || {}); m[w.id] = n; setState({ wkm: m }); };
   (wkMap[cur0] || []).sort().reverse().forEach(function (d) { items = items.concat(dayRows(d)); });
   if (!items.length && wks.length) items.push(X({ title: 'لا حركات هذا الأسبوع' }));
-  wks.slice(0, nOpen).forEach(function (k) { items.push(X({ sect: true, title: 'الأسبوع ' + wkLab(k), end: wkBal(k) })); wkMap[k].sort().reverse().forEach(function (d) { items = items.concat(dayRows(d)); }); });
-  if (nOpen < wks.length) items.push(X({ more: true, icon: 'i-chevD', icTone: 'mute', title: 'الأسبوع السابق · ' + wkLab(wks[nOpen]), end: wkBal(wks[nOpen]), go: function () { setN(nOpen + 1); } }));
+  wks.slice(0, nOpen).forEach(function (k) { items.push(X({ sect: true, title: 'الأسبوع ' + wkLab(k), end: wkBal(k), endTone: 'mute' })); wkMap[k].sort().reverse().forEach(function (d) { items = items.concat(dayRows(d)); }); });
+  if (nOpen < wks.length) items.push(X({ more: true, icon: 'i-chevD', icTone: 'mute', title: 'الأسبوع السابق · ' + wkLab(wks[nOpen]), end: wkBal(wks[nOpen]), endTone: 'mute', go: function () { setN(nOpen + 1); } }));
   if (nOpen > 0) items.push(X({ more: true, icon: 'i-chevU', icTone: 'mute', title: 'طيّ إلى هذا الأسبوع', go: function () { setN(0); } }));
   bl.push(B('rows', { title: 'السجل', items: items, all: true, empty: 'لا حركات بعد' }));
   if (w.stints && w.stints.length) bl.push(B('rows', { title: 'فترات العمل', items: stintRows(w, false) }));
