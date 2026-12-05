@@ -220,6 +220,12 @@ function mount(el, props) {
   /* لمس أي خانة كتابة يحدّد كل محتواها، فالكتابة تستبدل القيمة بدل أن تُضاف إليها */
   /* لوحة المفاتيح مفتوحة: النافذة تأخذ كل الارتفاع المتاح وتُخفي ما لا علاقة له بالكتابة (data-kbhide) وتصغّر المعاينة */
   var kbT = 0;
+  /* سحب أفقي على جدول الأسبوع: يسار = السابق (الأقدم على اليمين في RTL)، يمين = التالي؛ لا يمس الضغط ولا التمرير العمودي */
+  (function () { var sx = 0, sy = 0, el = null;
+    root.addEventListener('touchstart', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-wkswipe]') : null; el = t; if (t && e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+    root.addEventListener('touchend', function (e) { if (!el) return; var c = e.changedTouches[0], dx = c.clientX - sx, dy = c.clientY - sy, t = el; el = null;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      var b = t.querySelector(dx < 0 ? 'button[aria-label="الأسبوع السابق"]' : 'button[aria-label="الأسبوع التالي"]'); if (b) b.click(); }, { passive: true }); })();
   root.addEventListener('focusin', function (e) { var t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !/^(checkbox|radio|date|file|range)$/i.test(t.type || '')) { clearTimeout(kbT); root.classList.add('kb'); } });
   root.addEventListener('focusout', function () { clearTimeout(kbT); kbT = setTimeout(function () { var ae = document.activeElement; if (!ae || (ae.tagName !== 'INPUT' && ae.tagName !== 'TEXTAREA')) root.classList.remove('kb'); }, 200); });
   root.addEventListener('focusin', function (e) {
