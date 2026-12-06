@@ -210,6 +210,7 @@ function render(mode) {
   [].forEach.call(root.querySelectorAll('[style*="overflow-y:auto"]'), function (e, i) { if (scr[i] != null) e.scrollTop = scr[i]; });
   fitAll(); ddFit();
   if (mode !== 'morph' || subAnim >= 0) uiAnim(pkChanged, tdir);
+  if (UI.wkDir) { var wk = root.querySelector('[data-wkswipe]'), wc = wk && wk.children[1], wd = UI.wkDir; UI.wkDir = 0; if (wc) { var wcl = wd > 0 ? 'kwkR' : 'kwkL'; wc.classList.remove('kwkR', 'kwkL'); void wc.offsetWidth; wc.classList.add(wcl); setTimeout(function () { wc.classList.remove(wcl); }, 300); } }
   if (calcKey != null) { var ce = root.querySelector('[data-hi="' + calcKey + '"]'); if (ce && ce.closest('.ff')) ce.closest('.ff').classList.add('co'); else calcKey = null; }
   if (keep != null) { var el = root.querySelector('[data-hi="' + keep + '"]'); if (el) { restoring = true; el.focus(); restoring = false; try { if (pos === 'end') el.setSelectionRange(el.value.length, el.value.length); else if (pos) el.setSelectionRange(pos[0], pos[1]); } catch (e) {} } }
 }
@@ -221,11 +222,19 @@ function mount(el, props) {
   /* لوحة المفاتيح مفتوحة: النافذة تأخذ كل الارتفاع المتاح وتُخفي ما لا علاقة له بالكتابة (data-kbhide) وتصغّر المعاينة */
   var kbT = 0;
   /* سحب أفقي على جدول الأسبوع: يسار = السابق (الأقدم على اليمين في RTL)، يمين = التالي؛ لا يمس الضغط ولا التمرير العمودي */
-  (function () { var sx = 0, sy = 0, el = null;
-    root.addEventListener('touchstart', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-wkswipe]') : null; el = t; if (t && e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+  (function () { var sx = 0, sy = 0, el = null, card = null, live = false;
+    var card0 = function (t) { return t.children[1] || null; };
+    var reset = function (anim) { if (card) { card.style.transition = anim ? 'transform .18s ease-out,opacity .18s' : ''; card.style.transform = ''; card.style.opacity = ''; var c = card; if (anim) setTimeout(function () { c.style.transition = ''; }, 220); } card = null; live = false; };
+    root.addEventListener('touchstart', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-wkswipe]') : null; el = t; card = null; live = false; if (t && e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; card = card0(t); } }, { passive: true });
+    /* الجدول يتبع الإصبع أفقيًا أثناء السحب (بتخميد) فيُحَسّ السحب؛ العمودي يبقى تمريرًا عاديًا */
+    root.addEventListener('touchmove', function (e) { if (!el || !card || e.touches.length !== 1) return; var dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+      if (!live) { if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) live = true; else return; }
+      var m = Math.max(-120, Math.min(120, dx * 0.6)); card.style.transition = 'none'; card.style.transform = 'translateX(' + m + 'px)'; card.style.opacity = String(1 - Math.min(.35, Math.abs(m) / 300)); }, { passive: true });
+    root.addEventListener('touchcancel', function () { reset(true); el = null; }, { passive: true });
     root.addEventListener('touchend', function (e) { if (!el) return; var c = e.changedTouches[0], dx = c.clientX - sx, dy = c.clientY - sy, t = el; el = null;
-      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      var b = t.querySelector(dx < 0 ? 'button[aria-label="الأسبوع السابق"]' : 'button[aria-label="الأسبوع التالي"]'); if (b) b.click(); }, { passive: true }); })();
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) { reset(true); return; }
+      var b = t.querySelector(dx < 0 ? 'button[aria-label="الأسبوع السابق"]' : 'button[aria-label="الأسبوع التالي"]');
+      reset(false); if (b) { UI.wkDir = dx < 0 ? 1 : -1; b.click(); } }, { passive: true }); })();
   root.addEventListener('focusin', function (e) { var t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !/^(checkbox|radio|date|file|range)$/i.test(t.type || '')) { clearTimeout(kbT); root.classList.add('kb'); } });
   /* «تم» في لوحة مفاتيح أندرويد تُغلقها وتُبقي التركيز على الخانة فيبقى وضع kb عالقًا: تُقاس اللوحة فعليًا بارتفاع الشاشة المرئي، وعند عودته تُزال kb ويُترك التركيز */
   var vh0 = 0, kbShrunk = false, vhNow = function () { return window.visualViewport ? window.visualViewport.height : window.innerHeight; };
