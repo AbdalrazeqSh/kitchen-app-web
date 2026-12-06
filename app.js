@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.300';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.301';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -6324,7 +6324,7 @@ function stockAfter(l0) {
   return spiceLast(rows, function (r) { return r.it.id; }).sort(function (a, b) { return ((a.it.grp === 'spice') - (b.it.grp === 'spice')) || a.it.name.localeCompare(b.it.name, 'ar'); });
 }
 function stockAfterText(l0) {
-  return 'حالة ' + led(l0).name + ' بعد الطبخ المخطط\n' + stockAfter(l0).map(function (r) { return r.it.name + ': الآن ' + fmt(r.q) + ' · يُسحب ' + fmt(r.take) + ' · يتبقى ' + fmt(r.rem) + ' ' + r.it.unit; }).join('\n');
+  return 'حالة ' + led(l0).name + ' بعد الطبخ المخطط\n' + stockAfter(l0).map(function (r) { return r.it.name + ': الآن ' + fmt(r.q) + ' · يلزم ' + fmt(r.need) + (packTxt(r.it, r.need) ? ' (' + packTxt(r.it, r.need) + ')' : '') + ' · يُسحب ' + fmt(r.take) + ' · يتبقى ' + fmt(r.rem) + ' ' + r.it.unit; }).join('\n');
 }
 /* توزيع الطبخات المخططة موحَّد لكل يوم: كل نقطة بعدد قدورها الإجمالي وأمامها نوع قدورها (من الطبختين أو واحدة) */
 function planDistPts(dp) {
@@ -6503,7 +6503,7 @@ function pgStock() {
     var sa = stockAfter(l0).filter(function (r) { return r.need > 0; }), cov = {}; plR.forEach(function (r) { cov[r.it.id] = r; });
     bl.push(B('rows', { title: 'المخطط له · ' + pl(plsL.length, 'طبخة واحدة', 'طبختان', 'طبخات'), act: 'نسخ', actGo: function () { copyText(stockAfterText(l0), 'نُسخت حالة المخزن بعد الطبخ'); }, sort: sortInfo('stock'), all: true, items: (sa.length ? [X({ hdr: true, chev: true, colw: 96, title: 'الصنف', end: 'الآن', end2: 'بعد الطبخ' })] : []).concat(sa.map(function (r) {
       var c = cov[r.it.id];
-      return X({ title: r.it.name, sub: 'يلزم ' + fmt(r.need), colw: 96, end: fmt(r.q) + ' ' + r.it.unit, endSub2: packTxt(r.it, r.q), end2: fmt(r.rem) + ' ' + r.it.unit, end2Tone: r.rem < 0 ? 'bad' : '', end2Sub: packTxt(r.it, Math.max(r.rem, 0)), chev: true, go: function () { openSh({ t: 'item', id: r.it.id }); }, lp: function () { stockQa(r.it, l0, r.q); } });
+      return X({ title: r.it.name, sub: 'يلزم ' + fmt(r.need) + ' ' + r.it.unit, memo: packTxt(r.it, r.need), colw: 96, end: fmt(r.q) + ' ' + r.it.unit, endSub2: packTxt(r.it, r.q), end2: fmt(r.rem) + ' ' + r.it.unit, end2Tone: r.rem < 0 ? 'bad' : '', end2Sub: packTxt(r.it, Math.max(r.rem, 0)), chev: true, go: function () { openSh({ t: 'item', id: r.it.id }); }, lp: function () { stockQa(r.it, l0, r.q); } });
     })), empty: 'لا أصناف' }));
     return bl;
   }
