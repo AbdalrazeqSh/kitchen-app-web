@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.302';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.303';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -457,6 +457,7 @@ function navSnap() { var o = {}; for (var k in A) if (!NAVSKIP[k]) o[k] = A[k]; 
 function navKey(o) { return [o.page, o.tab, o.wid, o.rid, o.did, o.sid, o.fid, o.rk, o.bk].join('|'); }
 function navValid(s) { try { if (s.page === 'worker') return !!wk(s.wid); if (s.page === 'recipe') return !!rec(s.rid); } catch (e) { return false; } return true; }
 function open(page, extra) {
+  if (page !== 'batch' && batchGuard(function () { open(page, extra); })) return;
   var p = { page: page, sh: null, q: '', form: {} }; for (var k in (extra || {})) p[k] = extra[k];
   if (!NAVB && A.page !== 'batch' && A.page !== 'fix') {
     var from = navSnap(), to = Object.assign({}, from, p), top = NAV[NAV.length - 1];
@@ -482,7 +483,18 @@ function evalNum(v) {
 }
 function hasOp(v) { return /[×xX*÷\/+]|\d\s*-\s*[\d.]/.test(String(v || '').replace(/^\s*-/, '')) && /\d/.test(String(v)); }
 function num(k) { return evalNum(fv(k)); }
+/* تغييرات غير محفوظة في تجهيز/تعديل طبخة أو خطة: لقطة المسودة عند فتح الشاشة، فإن خرج المالك بعد تعديل سأله «حفظ أم تجاهل» (المالك 2026-12-06: «برجع وبنسى أكمل وأضغط حفظ») */
+var BSNAP = null, DISC_GO = null;
+function draftSig(d) { var c = {}; for (var k in d) if (k !== 'step') c[k] = d[k]; try { return JSON.stringify(c); } catch (e) { return ''; } }
+function batchWatch() { if (A.page === 'batch' && A.draft) { if (!BSNAP || BSNAP.d !== A.draft) BSNAP = { d: A.draft, s: draftSig(A.draft) }; } else BSNAP = null; }
+function batchDirty() { var d = A.draft; if (A.page !== 'batch' || !d || !BSNAP || BSNAP.d !== d) return false; if (!(d.editId || d.planEdit) && !(d.step > 1 && d.rec)) return false; return draftSig(d) !== BSNAP.s; }
+function batchGuard(go) { if (!batchDirty()) return false; DISC_GO = go; openSh({ t: 'discard' }); return true; }
 function goBack() {
+  if (A.page === 'batch' && A.draft && ((A.draft.step > 1 && !A.draft.editId && !A.draft.planEdit) || ((A.draft.editId || A.draft.planEdit) && A.draft.step > 2))) { goBack0(); return; }
+  if (batchGuard(goBack0)) return;
+  goBack0();
+}
+function goBack0() {
   if (A.page === 'batch' && A.draft && A.draft.step > 1 && !A.draft.editId && !A.draft.planEdit) { setDraft({ step: A.draft.step - 1 }); return; }
   if (A.page === 'batch' && A.draft && (A.draft.editId || A.draft.planEdit) && A.draft.step > 2) { setDraft({ step: A.draft.step - 1 }); return; }
   while (NAV.length) { var nv = NAV.pop(); if (navValid(nv)) { NAVB = true; try { setState(Object.assign({}, nv, { sh: null, q: '', form: {} })); } finally { NAVB = false; } return; } }
@@ -1780,6 +1792,14 @@ function daySheet(sh) {
       R = { title: 'إعادة فتح اليوم', sub: dlong(today()), fields: [fText('why', 'سبب إعادة الفتح', 'مثال: نسيت توزيع قدر')],
         note: { text: d.closed ? 'السبب يبقى في سجلك. إن تغيّر شيء يخص المراقب يصله تقرير معدَّل رقم ' + ((d.rv || 1) + 1) + ' بما تغيّر فقط.' : 'اليوم غير مغلق: لا حاجة لإعادة الفتح.', tone: d.closed ? 'info' : 'warn' },
         ft: { label: 'إعادة فتح اليوم', ok: !!d.closed && rw.length > 2, go: function () { doReopen(rw); } } };
+      break;
+    }
+    case 'discard': {
+      var dd = A.draft || {}, ed0 = !!(dd.editId || dd.planEdit), cl0 = !ed0 && !!((S.days || {})[dd.date] || {}).closed, nl0 = dLines().length;
+      var lb = dd.planEdit ? 'حفظ تعديل الخطة' : ed0 ? 'حفظ التعديل' : dd.date > today() ? 'جدولة الطبخة' : 'حفظ وخصم من المخزن';
+      R = { title: 'تغييرات غير محفوظة', rows: [],
+        ft: { label: lb, ok: !!dd.rec && nl0 > 0 && !cl0, hint: cl0 ? 'هذا اليوم مُغلق' : 'أضف مكوّنًا واحدًا على الأقل', go: function () { shut(); DISC_GO = null; saveBatch(); } },
+        ft2: { label: 'تجاهل التغييرات', go: function () { var go = DISC_GO; DISC_GO = null; if (BSNAP) BSNAP.s = draftSig(A.draft); shut(); if (go) go(); } } };
       break;
     }
     case 'locked': {
@@ -7718,6 +7738,7 @@ function shell() {
     if (tab === 'stock' && led(A.led)) { title = led(A.led).name; sub = led(A.led).id === 'kitchen' ? tt[1] : 'المخزن'; } /* شاشة المخزن تسمّي مخزنها: لا «المخزن» ثابتة فوق مخزن آخر (المالك 2026-11-25) */
     blocks = tab === 'today' ? pgToday() : tab === 'kitchen' ? pgKitchen() : tab === 'stock' ? pgStock() : tab === 'workers' ? pgWorkers() : pgMore();
   } else if (pg === 'batch') {
+    batchWatch();
     var ed = !!(d.editId || d.planEdit), k = d.step - (ed ? 1 : 0), n = ed ? 2 : 3;
     title = d.planEdit ? 'تعديل الخطة' : ed ? 'تعديل طبخة' : KNF[d.kind] + ' جديدة'; sub = 'الخطوة ' + k + ' من ' + n; blocks = pgBatch();
     var nl = dLines().length;
