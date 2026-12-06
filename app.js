@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.307';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.308';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3701,13 +3701,13 @@ function searchSheet() {
 var RPTS = [['cook', 'الاستهلاك اليومي'], ['supply', 'التوريد اليومي'], ['wck', 'نسخة المراقب'], ['stock', 'حالة المخزون'], ['wfp', 'مخزون WFP'], ['workers', 'كشف العمال']];
 var RO = {
   supply: [['tiles', 'ملخص الأرقام'], ['mats', 'المواد']],
-  cook: [['tiles', 'ملخص الأرقام'], ['batches', 'الطبخات'], ['dist', 'التوزيع'], ['mats', 'المواد'], ['split', 'تقسيم المواد لعمودين'], ['left', 'عمود المتبقي'], ['neg', 'المتبقي بالسالب'], ['alert', 'ألوان تنبيه المتبقي'], ['mkt', 'من السوق مباشرة'], ['extra', 'خارجي'], ['dev', 'فروق عن المنيو']],
-  wck: [['tiles', 'ملخص الأرقام'], ['batches', 'الطبخات'], ['dist', 'التوزيع'], ['mats', 'المواد'], ['split', 'تقسيم المواد لعمودين'], ['left', 'عمود المتبقي'], ['neg', 'المتبقي بالسالب'], ['alert', 'ألوان تنبيه المتبقي'], ['extra', 'خارجي'], ['dev', 'فروق عن المنيو']],
+  cook: [['tiles', 'ملخص الأرقام'], ['batches', 'الطبخات'], ['dist', 'التوزيع'], ['mats', 'المواد'], ['split', 'تقسيم المواد لعمودين'], ['left', 'عمود المتبقي'], ['neg', 'المتبقي بالسالب'], ['alert', 'ألوان تنبيه المتبقي'], ['mkt', 'من السوق مباشرة'], ['extra', 'خارجي'], ['xmat', 'مواد من الخارجي'], ['dev', 'فروق عن المنيو']],
+  wck: [['tiles', 'ملخص الأرقام'], ['batches', 'الطبخات'], ['dist', 'التوزيع'], ['mats', 'المواد'], ['split', 'تقسيم المواد لعمودين'], ['left', 'عمود المتبقي'], ['neg', 'المتبقي بالسالب'], ['alert', 'ألوان تنبيه المتبقي'], ['extra', 'خارجي'], ['xmat', 'مواد من الخارجي'], ['dev', 'فروق عن المنيو']],
   stock: [['tiles', 'ملخص الأرقام'], ['status', 'عمود الحالة'], ['pack', 'تفصيل العبوات'], ['main', 'الأصناف الأساسية'], ['spice', 'البهارات'], ['zero', 'الأصناف برصيد صفر']],
   wfp: [['tiles', 'ملخص الأرقام'], ['status', 'عمود الحالة'], ['pack', 'تفصيل العبوات'], ['main', 'الأصناف الأساسية'], ['spice', 'البهارات'], ['zero', 'الأصناف برصيد صفر']]
 };
 var RO_DEP = { neg: 'left', alert: 'left' }; /* خيار ← أصله: يظهر في «خيارات التقرير» ما دام أصله غير مخفي */
-var SEC = { cook: ['batches', 'dist', 'mats', 'mkt', 'extra', 'dev'], wck: ['batches', 'dist', 'mats', 'extra', 'dev'] };
+var SEC = { cook: ['batches', 'dist', 'mats', 'mkt', 'xmat', 'dev'], wck: ['batches', 'dist', 'mats', 'xmat', 'dev'] };
 function secLabel(k, key) { var a = (RO[k] || []).filter(function (x) { return x[0] === key; })[0]; return a ? a[1] : key; }
 function secOrder(k, saved) { var def = SEC[k] || [], sv = (typeof saved === 'string' ? saved.split(',') : (S.ro && S.ro[k] && S.ro[k].order ? String(S.ro[k].order).split(',') : [])).filter(function (x) { return def.indexOf(x) >= 0; }); return sv.concat(def.filter(function (x) { return sv.indexOf(x) < 0; })); }
 function roV(k, key) { var o = S.ro && S.ro[k]; return (o && o[key]) || (key === 'neg' ? 'off' : (k === 'stock' || k === 'wfp') && key === 'status' ? 'me' : 'on'); }
@@ -3773,7 +3773,7 @@ function repDoc(k, forceExp) {
   var di = dayInfo(), hol = di.holiday, P = { org: 'مطبخ عهد', date: dlong(today()), sub: '', title: '', tiles: [], secs: [], notes: [], lead: '', foot: 'تلقائي' }, CL = RCOL;
   if (hol) P.notes.push({ t: 'عطلة: ' + hol.reason });
   if (k === 'cook' || k === 'wck') {
-    var priv = k === 'wck', EXT = SH('extra') /* «خارجي» مخفي = لا أثر للخارجي في أي سطر أو عدد أو قسم */, dc = dayCalc(priv ? 'private' : EXT ? '' : 'noext'), tb = dc.tb, da = distAgg(tb), nm = dc.order.length, xb = priv ? dayBatches('external') : [], potsExt = xb.length; /* نسخة المراقب ذاتية فقط، ويُذكر الطبخ الخارجي بسطر سفلي في الطبخات */
+    var priv = k === 'wck', EXT = SH('extra') /* «خارجي» = الطبخ الخارجي وحده */, XM = SH('xmat') /* «مواد من الخارجي» = ما استُهلك من المخزن الخارجي، مستقل عن الطبخ الخارجي */, dc = dayCalc(priv ? 'private' : EXT ? '' : 'noext'), tb = dc.tb, da = distAgg(tb), nm = dc.order.length, xb = priv ? dayBatches('external') : [], potsExt = xb.length; /* نسخة المراقب ذاتية فقط، ويُذكر الطبخ الخارجي بسطر سفلي في الطبخات */
     P.title = 'الاستهلاك اليومي'; P.sub = priv ? 'المراقب' : '';
     var pd = potsByDish(tb);
     var extLead = potsExt > 0 && EXT && !SH('batches') ? '+ ' + potsByDish(xb).map(function (x) { return potsTxt(x.pots, x.name); }).join(' + ') + ' (طبخ خارجي)' : ''; /* سطر مستقل بعد الجملة العلوية حين يُخفى جدول الطبخات (الجدول يحمله بسطره السفلي)؛ ولا أثر له إن أُطفئ «خارجي» */
@@ -3781,7 +3781,7 @@ function repDoc(k, forceExp) {
     P.lead = tb.length ? 'طُبخ ' + pd.map(function (x) { return potsTxt(x.pots, x.name); }).join(' + ') + (SH('dist') && da.rows.length ? '، توزّعت على ' + pl(da.rows.length, 'نقطة واحدة', 'نقطتان', 'نقاط') : '') + (SH('dist') && da.und > 0 ? '، ويبقى ' + fmt(da.und) + ' غير موزّع' : '') + '.' : extLead || potsExt > 0 && EXT ? '' : 'لا طبخ اليوم.';
     if (tb.length && SH('batches')) P.lead = SH('dist') && da.rows.length ? 'توزّعت على ' + pl(da.rows.length, 'نقطة واحدة', 'نقطتان', 'نقاط') + (da.und > 0 ? '، ويبقى ' + fmt(da.und) + ' غير موزّع' : '') + '.' : ''; /* جدول الطبخات يغني عن تكرار أسمائها في الملخص */
     if (priv && di.sent && di.sent.ver > 1) P.lead = 'نسخة معدَّلة رقم ' + di.sent.ver + ' — تعديل في: ' + di.sent.ch.join('، ') + '. ' + P.lead;
-    P.hasTiles = SH('tiles'); P.tiles = [{ label: plw(dc.pots, 'قدر', 'قدور'), value: fmt(dc.pots) }].concat(priv ? (EXT ? [(function (n) { return { label: plw(n, 'صنف خارجي', 'أصناف خارجية'), value: String(n) }; })(dc.order.filter(function (id) { return dc.agg[id].ext > 0; }).length)] : []) : [{ label: plw(nm, 'صنف', 'أصناف'), value: String(nm) }]);
+    P.hasTiles = SH('tiles'); P.tiles = [{ label: plw(dc.pots, 'قدر', 'قدور'), value: fmt(dc.pots) }].concat(priv ? (XM ? [(function (n) { return { label: plw(n, 'صنف خارجي', 'أصناف خارجية'), value: String(n) }; })(dc.order.filter(function (id) { return dc.agg[id].ext > 0; }).length)] : []) : [{ label: plw(nm, 'صنف', 'أصناف'), value: String(nm) }]);
     var sk = pd.length > 0 && pd.every(function (x) { return x.kind === pd[0].kind; }); /* نوع واحد لكل الطبخات: لا عمود «النوع» */
     var br = pd.map(function (x) { return sk ? R([C(x.name, { b: 1 }), C(fmt(x.pots), { c: 1, b: 1 })]) : R([C(x.name, { b: 1 }), C(KN[x.kind], { c: 1 }), C(fmt(x.pots), { c: 1, b: 1 })]); });
     if (tb.length) br.push(sk ? R([C('الإجمالي', { b: 1 }), C(fmt(dc.pots), { c: 1, b: 1 })], true) : R([C('الإجمالي', { b: 1 }), C(''), C(fmt(dc.pots), { c: 1, b: 1 })], true));
@@ -3795,10 +3795,10 @@ function repDoc(k, forceExp) {
     var mr = ordM.map(function (id) {
       var it = item(id), a = dc.agg[id], tot = r3(a.cook + a.other), parts = [];
       /* خلية المادة بلا سرد: «من المطبخ/خارجي» يعرضه قسم «خارجي» والمتبقي عمود؛ يبقى فقط ما لا يظهر في غيره (نقص مسجّل، أسباب الصرف) */
-      if (priv) { if (!EXT) { var kb = E.balance(S, 'kitchen', id), ng = kb < 0 ? r3(Math.min(a.kit, -kb)) : 0; if (ng > 0) parts.push('نقص مسجّل في المطبخ ' + qtyU(ng, it.unit)); } }
+      if (priv) { if (!XM) { var kb = E.balance(S, 'kitchen', id), ng = kb < 0 ? r3(Math.min(a.kit, -kb)) : 0; if (ng > 0) parts.push('نقص مسجّل في المطبخ ' + qtyU(ng, it.unit)); } }
       else if (a.other && a.why.length) parts.push(a.why.join('، '));
       var left = SH('neg') ? E.balance(S, 'kitchen', id) : Math.max(0, E.balance(S, 'kitchen', id)) /* الناقص صفرًا افتراضيًا؛ خيار «المتبقي بالسالب» (ظاهر/لي فقط/مخفي) يُظهره */ /* المتبقي = رصيد المخزن الأساسي في كل التقارير */, lst = stStatus(left, id);
-      var cs = [C(it.name, { b: 1, sub: parts.join(' · ')}), C(qv(tot, it.unit), { c: 1, b: 1, u: qu(tot, it.unit), fg: priv && EXT && a.ext > 0 && SH('extra') ? CL.ext : undefined })];
+      var cs = [C(it.name, { b: 1, sub: parts.join(' · ')}), C(qv(tot, it.unit), { c: 1, b: 1, u: qu(tot, it.unit), fg: priv && XM && a.ext > 0 ? CL.ext : undefined })];
       if (SH('left')) cs.push(C(qv(left, it.unit), { c: 1, u: qu(left, it.unit), fg: SH('alert') ? (lst.rank <= 1 ? CL.bad : lst.rank === 2 ? CL.warn : CL.mute) : CL.mute, b: SH('alert') && lst.rank < 3 }));
       var rr = R(cs); rr.grp = isSp(id) ? 's' : 'm'; return rr;
     });
@@ -3809,7 +3809,7 @@ function repDoc(k, forceExp) {
     }
     { /* «خارجي» و«فروق عن المنيو» خياران في التقريرين معًا: ما يُضاف لأحدهما يُضاف للآخر */
       var ex = dc.order.filter(function (id) { return dc.agg[id].ext > 0; });
-      if (ex.length && SH('extra')) P.secs.push(secK('extra', psec(TT('خارجي: من خارج المطبخ', 'extra'), '1fr 96px', ['المادة', 'الكمية'], ex.map(function (id) { var it = item(id); return R([C(it.name, { b: 1, fg: CL.ext }), C(qv(dc.agg[id].ext, it.unit), { c: 1, b: 1, fg: CL.ext, u: qu(dc.agg[id].ext, it.unit) })]); }))));
+      if (ex.length && XM) P.secs.push(secK('xmat', psec(TT('خارجي: من خارج المطبخ', 'xmat'), '1fr 96px', ['المادة', 'الكمية'], ex.map(function (id) { var it = item(id); return R([C(it.name, { b: 1, fg: CL.ext }), C(qv(dc.agg[id].ext, it.unit), { c: 1, b: 1, fg: CL.ext, u: qu(dc.agg[id].ext, it.unit) })]); }))));
       var dv = []; tb.forEach(function (b) { var pln = plannedOf(b); spiceLast(b.lines).forEach(function (l) { var p = l.planned != null && !l.extra ? l.planned : l.extra ? null : pln[l.item]; if (p == null) dv.push(R([C(batchName(b) + ' — ' + item(l.item).name, { b: 1, sub: 'مضاف خارج الوصفة' }), C(fmt(l.qty), { c: 1 })])); else if (Math.abs(p - l.qty) > 0.001) dv.push(R([C(batchName(b) + ' — ' + item(l.item).name, { b: 1 }), C(fmt(l.qty), { c: 1, u: 'بدل ' + fmt(p) })])); }); });
       if (dv.length && SH('dev')) P.secs.push(secK('dev', psec(TT('فروق عن المنيو', 'dev'), '1fr 96px', ['البند', 'الفعلي'], dv)));
     }
@@ -3855,7 +3855,7 @@ function repDoc(k, forceExp) {
     P.hasTiles = true; P.tiles = [{ label: 'عمال', value: String(ws.length) }, { label: 'حاضرون', value: String(pres) }, { label: 'بلا تسجيل', value: String(none) }];
     P.secs.push(psec('الحضور والأرصدة', '1fr 70px 100px', ['العامل', 'الحالة', 'الرصيد'], ws.map(function (w) { var a = wAtt(w), bv = wBal(w); return R([C(w.name, { b: 1 }), C(a ? (stat(a.st) || {}).name || '—' : '—', { c: 1 }), C(balTxt(bv), { c: 1, b: 1, fg: bv < 0 ? CL.bad : bv > 0 ? CL.ok : CL.mute })]); }), 'لا عمال'));
   }
-  P.secs.forEach(function (x) { if (x.k === 'mats' && SH('split')) dualSec(x, P.secs.some(function (y) { return y.k === 'extra'; })); /* تفصيل «من المطبخ/خارجي» يغني عنه قسم الخارجي */ }); /* خيار: أحيانًا لا يُراد التقسيم وإن طال الجدول */
+  P.secs.forEach(function (x) { if (x.k === 'mats' && SH('split')) dualSec(x, P.secs.some(function (y) { return y.k === 'xmat'; })); /* تفصيل «من المطبخ/خارجي» يغني عنه قسم الخارجي */ }); /* خيار: أحيانًا لا يُراد التقسيم وإن طال الجدول */
   if (SEC[k]) { var od = secOrder(k); P.secs.sort(function (a, b) { return od.indexOf(a.k) - od.indexOf(b.k); }); }
   P.hasLead = !!P.lead || !!P.leadX; P.hasLeadMain = !!P.lead; P.hasLeadX = !!P.leadX; P.leadXfg = '#7A4A12';
   return P;
