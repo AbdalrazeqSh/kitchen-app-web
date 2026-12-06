@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.301';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.302';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -736,7 +736,7 @@ function allPresent() {
 function stepFor(unit, v, dir) {
   if (unit !== 'كيلو' && unit !== 'لتر') return 1;
   var edge = dir < 0;
-  if (edge ? v <= 0.1001 : v < 0.1) return 0.01;
+  if (edge ? v <= 0.5001 : v < 0.5) return 0.01; /* الكمية الصغيرة (تُعرض بالغرام) تعدّ بخطوة 10 غرام: 0.37، 0.38، 0.39 (المالك 2026-12-06: زنجبيل 0.38 كان يقفز 0.1) */
   if (edge ? v <= 1.0001 : v < 1) return 0.1;
   if (edge ? v <= 5.0001 : v < 5) return 0.25;
   return 0.5;
