@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.322';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.323';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -466,7 +466,12 @@ function open(page, extra) {
   setState(p);
 }
 function openSh(sh, form) {
-  if (A.sh) { if (A.sh.t !== sh.t) { SHS.push({ sh: A.sh, form: A.form }); if (SHS.length > 6) SHS.shift(); } } else SHS = [];
+  if (A.sh) {
+    /* العودة إلى نافذة سبق المرور بها (تطبيق، إلغاء، حفظ) تقصّ المسار إليها ولا تضيف عليه: فيعود «رجوع» إلى ما قبلها لا إلى الخروج كله (المالك 2026-12-07: «برجع لورا فأطلع للطبخ الخارجي كله») */
+    var rk = -1; SHS.forEach(function (e, k) { if (e.sh.t === sh.t && e.sh.id === sh.id && e.sh.k === sh.k && e.sh.ix === sh.ix) rk = k; });
+    if (rk >= 0) SHS.length = rk;
+    else if (A.sh.t !== sh.t) { SHS.push({ sh: A.sh, form: A.form }); if (SHS.length > 6) SHS.shift(); }
+  } else SHS = [];
   if (isClosed() && LOCKT.indexOf(sh.t) >= 0) { sh = { t: 'locked', what: sh.t }; form = {}; }
   if (A.hasUndo) { TK++; UNDO = null; A.toast = ''; A.hasUndo = false; } // فتح شاشة جديدة يُنهي فرصة التراجع كي لا يغطي الإشعار الأزرار
   setState({ sh: sh, q: '', form: form || {} });
@@ -4104,7 +4109,7 @@ function fixSave() {
   if (b.kind === 'external') { var del = {}; (b.gone || []).forEach(function (g) { del[g] = true; }); applyPricing(b, { pm: b.pm, lump: b.lump, xl: b.xl, cf: b.cf, del: del }); }
   b.fixTs = Date.now();
   audit('تعديل أصناف/أسعار «' + batchName(b) + '» (' + dlabel(b.date) + '): ' + money(was) + ' ← ' + money(b.cost || 0));
-  A.fix = null; setState({ sh: { t: 'bview', id: b.id }, form: {}, q: '' }); mutated('حُفظ تعديل «' + batchName(b) + '»');
+  A.fix = null; openSh({ t: 'bview', id: b.id }, {}); mutated('حُفظ تعديل «' + batchName(b) + '»');
 }
 
 /* ---------- كشف الحساب ---------- */
@@ -4125,7 +4130,7 @@ function stAcct(i, ym, mode) {
 }
 function stKey(i, ym) { return i.id + '|' + ym; }
 function stCurM(i) { var ms = stMonths(i), sv = (S.settings.stM || {})[i.id], def = ms.filter(function (m) { return S.batches.some(function (b) { return b.inst === i.id && !b.void && b.date.slice(0, 7) === m; }); })[0] || ms[0];
-  if (!fv('m')) A.form.m = sv && ms.indexOf(sv) >= 0 ? sv : def; /* آخر شهر اختاره المالك لهذه الجهة يبقى (ظ136) */
+  if (!fv('m')) A.form.m = sv && (sv === 'all' || ms.indexOf(sv) >= 0) ? sv : def; /* آخر شهر اختاره المالك لهذه الجهة يبقى (ظ136) */
   var cur = fv('m'), st = S.settings.stM = S.settings.stM || {}; if (st[i.id] !== cur && (cur !== def || st[i.id])) { if (cur === def) delete st[i.id]; else st[i.id] = cur; save(); }
   return cur; }
 function stLate(i, ym, a) {
