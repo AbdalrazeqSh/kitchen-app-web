@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.317';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.318';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7347,7 +7347,7 @@ function shDesc() {
           else { var dl = Object.assign({}, cur.del); dl[bl0.id] = true; nd = Object.assign({}, cur, { del: dl }); }
           A.draft = nd; shut();
         } },
-        ft3: { label: 'استبدال بصنف آخر', go: function () { openSh({ t: 'bswap', from: bl0.id }); } } };
+        acts: [X({ title: 'استبدال', icon: 'i-sync', go: function () { openSh({ t: 'bswap', from: bl0.id }); } })] };
       break;
     }
     case 'bswap': {
