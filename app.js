@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.315';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.316';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -569,6 +569,12 @@ function fChips(k, label, opts, hint, raw) {
   /* لون المحدد يتبع لون اتجاه النافذة (ناقص أحمر/وارد أخضر) لا أخضر ثابتًا: `shFields` تستدعيها بنغمة النافذة (المالك 2026-11-22: «الشيكل بلون مخالف») */
   f.retone = function (tk) { var st = tk === 'out' ? 'bad' : 'ok'; f.chips = opts.map(function (o) { var sel = cur === o[0]; return X({ label: o[1], on: sel, selTone: o[2] || st, tone: sel ? undefined : o[2], go: function () { fset(k, o[0]); } }); }); };
   if (short) { f.fd = 'row'; f.ai = 'center'; f.gp = '12px'; f.lf = '1'; }
+  return f;
+}
+/* «الكمية المُدخلة» (للطبخة كلها / لكل قدر): تبديلها يحوّل الرقم المكتوب إلى قيمة الوضع الجديد فلا يبقى رقم الطبخة في خانة «لكل قدر» (المالك 2026-12-07). كل موضع يمرّ منها (حارس ظ177) */
+function fBy(pots) {
+  var f = fChips('by', 'الكمية المُدخلة', [['all', 'للطبخة كلها'], ['pot', 'لكل قدر']]);
+  f.chips.forEach(function (c, i) { var to = i === 0 ? 'all' : 'pot', go0 = c.go; c.go = function () { var cur = fv('by') || 'pot'; if (cur !== to && fv('qty') !== '' && pots > 1) { var n = num('qty'); A.form.qty = String(r3(to === 'pot' ? n / pots : n * pots)); } go0(); }; });
   return f;
 }
 /* شريط بنصفين متساويين لاختيار من 2 إلى 3 (نوع الحركة، العملة) */
@@ -7332,7 +7338,7 @@ function shDesc() {
       if (!bl0) { R = { title: 'الصنف', sub: '', rows: [] }; break; }
       var bPot = fv('by') === 'pot' && d.pots > 1, bTot = r3(num('qty') * (bPot ? d.pots : 1));
       R = { title: bl0.name, sub: (bl0.extra ? 'مضاف لهذا اليوم' : 'حسب الوصفة ' + qtyU(bl0.planned, bl0.unit)) + ' · لهذه الطبخة وحدها',
-        fields: (d.pots > 1 ? [fChips('by', 'الكمية المُدخلة', [['all', 'للطبخة كلها'], ['pot', 'لكل قدر']])] : []).concat([fText('qty', (bPot ? 'الكمية الفعلية لكل قدر' : 'الكمية الفعلية للطبخة كلها') + ' (' + bl0.unit + ')', '0', 'decimal')]),
+        fields: (d.pots > 1 ? [fBy(d.pots)] : []).concat([fText('qty', (bPot ? 'الكمية الفعلية لكل قدر' : 'الكمية الفعلية للطبخة كلها') + ' (' + bl0.unit + ')', '0', 'decimal')]),
         note: { text: bPot && fv('qty') !== '' ? 'الإجمالي للطبخة: ' + qtyU(bTot, bl0.unit) + ' (' + fmt(num('qty')) + ' × ' + d.pots + ').' : 'تعديل هنا لا يغيّر الوصفة. لتغيير الوصفة نفسها استخدم صفحة الوصفة.', tone: bPot && fv('qty') !== '' ? 'ok' : 'info' },
         ft: { label: 'حفظ الكمية', ok: fv('qty') !== '' && num('qty') >= 0, go: function () { var o = Object.assign({}, A.draft.over); o[bl0.id] = bTot; A.draft = Object.assign({}, A.draft, { over: o }); shut(); } },
         ft2: { label: 'إزالة الصنف من هذه الطبخة', go: function () {
@@ -7354,7 +7360,7 @@ function shDesc() {
       it = item(sh.item);
       var xex = d.extra.filter(function (e) { return e.item === it.id; })[0], xrm = dRemain(it.id), xp = d.pots || 1, xPot = (fv('by') || 'pot') === 'pot' && xp > 1, xTot = r3(num('qty') * (xPot ? xp : 1));
       R = { title: it.name, sub: xPot ? 'الكمية لقدر واحد، وتُضرب في ' + pl(xp, 'قدر', 'قدرين', 'قدور') : 'كمية هذا الصنف لهذه الطبخة كلها',
-        fields: (xp > 1 ? [fChips('by', 'الكمية المُدخلة', [['all', 'للطبخة كلها'], ['pot', 'لكل قدر']])] : []).concat([fText('qty', (xPot ? 'الكمية لكل قدر' : 'الكمية للطبخة كلها') + ' (' + it.unit + ')', '0', 'decimal')]),
+        fields: (xp > 1 ? [fBy(xp)] : []).concat([fText('qty', (xPot ? 'الكمية لكل قدر' : 'الكمية للطبخة كلها') + ' (' + it.unit + ')', '0', 'decimal')]),
         note: { text: xTot > 0 && xTot > xrm ? 'المتبقي ' + qtyU(Math.max(xrm, 0), it.unit) + '، وينقص ' + qtyU(r3(xTot - Math.max(xrm, 0)), it.unit) + ' وسيظهر بالسالب.' : xPot && num('qty') > 0 ? 'الإجمالي للطبخة: ' + qtyU(xTot, it.unit) + ' (' + fmt(num('qty')) + ' × ' + xp + ').' : 'يُضاف لهذه الطبخة وحدها، ولا تتغير الوصفة.', tone: xTot > 0 && xTot > xrm ? 'warn' : xPot && num('qty') > 0 ? 'ok' : 'info' },
         ft: { label: 'إضافة للطبخة', ok: num('qty') > 0, go: function () { var cur = A.draft; A.draft = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== it.id; }).concat([{ item: it.id, qty: r3((xex ? xex.qty : 0) + xTot) }]) }); shut(); } } };
       break;
