@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.314';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.315';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7746,8 +7746,9 @@ function doBatchToPlan(id, dt) {
 }
 function doAddPlan(r, pots) {
   S.plans = S.plans || []; var k = fv('kind') || (r.kinds.indexOf('private') >= 0 ? 'private' : 'external'), dt = planDate();
-  S.plans.push({ id: newId('p', S.plans), date: dt, recipeId: r.id, pots: pots, kind: k });
-  shut(); mutated('خُطّطت «' + r.name + '» ' + dlabel(dt));
+  var np = { id: newId('p', S.plans), date: dt, recipeId: r.id, pots: pots, kind: k };
+  S.plans.push(np); audit('تخطيط «' + r.name + '» ' + dlabel(dt)); save();
+  editPlan(np); say('خُطّطت «' + r.name + '» ' + dlabel(dt)); /* تكمل مباشرة إلى كميات الخطة كأي طبخة، لا عودة للرئيسية (المالك 2026-12-07) */
 }
 function startFromPlan(p) {
   var d = draftFromPlan(p, newDraft(p.kind || 'private'));
