@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.319';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.320';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -988,7 +988,7 @@ function draftFromBatch(d, b, r) {
 /* الخطة تحمل نفس حقول المسودة كي تُطبَّق كما هي عند البدء */
 var PLAN_KEYS = ['over', 'del', 'alt', 'opts', 'mkt', 'fill', 'cf'];
 function planFromDraft(d, id) {
-  var p = { id: id, date: d.date, recipeId: d.rec, pots: d.pots, kind: d.kind, inst: d.inst || '', init: !!d.init, dish: d.dish || '', portions: d.portions, extra: (d.extra || []).slice(), pm: d.pm || 'items', lump: d.lump || '', xl: cp(d.xl || []) };
+  var p = { id: id, date: d.date, recipeId: d.rec, pots: d.pots, kind: d.kind, inst: d.inst || '', init: !!d.init, dish: d.dish || '', potNote: d.potNote || '', portions: d.portions, extra: (d.extra || []).slice(), pm: d.pm || 'items', lump: d.lump || '', xl: cp(d.xl || []) };
   PLAN_KEYS.forEach(function (k) { p[k] = Object.assign({}, d[k] || {}); });
   return p;
 }
@@ -1003,7 +1003,7 @@ function editPlan(p) {
   shut(); open('batch', { draft: d });
 }
 function draftFromPlan(p, d) {
-  d.rec = p.recipeId; d.pots = p.pots; d.planId = p.id; d.dish = p.dish || '';
+  d.rec = p.recipeId; d.pots = p.pots; d.planId = p.id; d.dish = p.dish || ''; d.potNote = p.potNote || '';
   if (p.inst) d.inst = p.inst; if (p.init) d.init = true; if (p.portions) d.portions = p.portions; if (p.extra) d.extra = p.extra.slice();
   PLAN_KEYS.forEach(function (k) { if (p[k]) d[k] = Object.assign({}, p[k]); });
   d.pm = p.pm || 'items'; d.lump = p.lump || ''; d.xl = cp(p.xl || []);
@@ -1034,7 +1034,7 @@ function batchLinesOut(lines) { return lines.filter(function (l) { return l.actu
 function commitBatch(d, done) {
   var r = rec(d.rec), nb = E.recordBatch(S, { date: d.date || today(), dish: d.dish || r.name, recipeId: r.id, pots: d.pots, kind: d.kind, instId: d.inst, lines: batchLinesOut(dLines()) });
   var p0 = d.planId && E.by(S.plans || [], d.planId); if (p0) { p0.done = true; if (p0.dist && d.kind === 'private') { nb.dist = Object.assign({}, p0.dist); nb.distPlan = true; if (p0.distTot) nb.distTot = true; } }
-  nb.portions = Number(d.portions) || 0; nb.done = done !== false; applyPricing(nb, d);
+  nb.portions = Number(d.portions) || 0; nb.potNote = d.potNote || ''; nb.done = done !== false; applyPricing(nb, d);
   return nb;
 }
 
@@ -6162,7 +6162,7 @@ function batchRow(b, nd) {
   var i = inst(b.inst), n = b.lines ? b.lines.length : 0;
   return X({
     icon: b.void ? 'i-x' : 'i-pot', icTone: b.void ? 'bad' : KT[b.kind], rbg: b.void ? '#F6F1F0' : undefined, title: batchName(b),
-    sub: (nd && b.date === today() ? '' : dlabel(b.date) + ' · ') + KN[b.kind] + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور') + (i ? ' · ' + i.name : '') + (b.portions ? ' · ' + b.portions + ' وجبة' : ''),
+    sub: (nd && b.date === today() ? '' : dlabel(b.date) + ' · ') + KN[b.kind] + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور') + (b.potNote ? ' (' + b.potNote + ')' : '') + (i ? ' · ' + i.name : '') + (b.portions ? ' · ' + b.portions + ' وجبة' : ''),
     tag: b.void ? 'ملغاة' : b.done === false ? 'تنتظر تأكيد' : b.edits ? 'عُدّلت' : '', tagTone: b.void ? 'bad' : b.done === false ? 'warn' : 'info', end: b.void ? '' : batchCostTxt(b), chev: true,
     go: function () { openSh({ t: 'bview', id: b.id }); },
     lp: function () { batchQa(b); }
@@ -6697,7 +6697,7 @@ function pgBatch() {
   var lines = dLines(), short = lines.filter(function (l) { return l.after < 0; }).length;
   if (d.step === 2) {
     if (d.kind === 'external') bl.push(instPickBlock(d));
-    bl.push(B('stepper', { label: 'عدد القدور', text: r.name, value: d.pots, edit: function () { openSh({ t: 'potsSet' }, { n: String(A.draft.pots) }); },
+    bl.push(B('stepper', { label: 'عدد القدور', text: r.name + (d.potNote ? ' · ' + d.potNote : ''), value: d.pots, edit: function () { openSh({ t: 'potsSet' }, { n: String(A.draft.pots), pn: A.draft.potNote || '' }); },
       minus: function () { setDraft(potsPatch(A.draft, Math.max(1, A.draft.pots - 1))); },
       plus: function () { setDraft(potsPatch(A.draft, A.draft.pots + 1)); } }));
     bl.push(B('note', { tone: 'info', icon: 'i-pencil', text: 'عدّل بـ + و−، أو اضغط الرقم. التعديل لهذه الطبخة وحدها.' }));
@@ -7273,7 +7273,7 @@ function shDesc() {
     }
     case 'bview': {
       var bacts = [], b = E.by(S.batches, sh.id), l0 = led(b.order[0]), freeB = E.isFree(l0), canEdit = !b.void, unc = b.done === false && !b.void, costFree = b.kind === 'external' && freeB;
-      R = { title: batchName(b), sub: KN[b.kind] + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور') + ' · ' + (inst(b.inst) ? inst(b.inst).name + ' · ' : '') + dlabel(b.date),
+      R = { title: batchName(b), sub: KN[b.kind] + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور') + (b.potNote ? ' (' + b.potNote + ')' : '') + ' · ' + (inst(b.inst) ? inst(b.inst).name + ' · ' : '') + dlabel(b.date),
         acts: bacts, rows: spiceLast(b.lines).map(function (ln) {
           var li = item(ln.item);
           var pkb = packTxt(li, ln.qty), srcb = Object.keys(ln.src || {}).length > 1 ? srcTxt(ln) : (LSHORT[Object.keys(ln.src || {})[0]] || '');
@@ -7328,9 +7328,9 @@ function shDesc() {
     }
     case 'potsSet': {
       var pn = parseInt(fv('n'), 10);
-      R = { title: 'عدد القدور', sub: 'اكتب العدد مباشرة', fields: [fText('n', 'عدد القدور', '0', 'numeric')],
+      R = { title: 'عدد القدور', sub: 'اكتب العدد مباشرة', fields: [fText('n', 'عدد القدور', '0', 'numeric'), fText('pn', 'تفصيل القدور (اختياري)', '5 رز + 2 لحمة')],
         note: { text: 'الكميات التي عدّلتها تتناسب مع العدد الجديد (الثابت والإضافي لا يتغيران).', tone: 'info' },
-        ft: { label: 'تطبيق', ok: pn >= 1 && pn <= 500, go: function () { A.draft = Object.assign({}, A.draft, potsPatch(A.draft, pn)); shut(); } } };
+        ft: { label: 'تطبيق', ok: pn >= 1 && pn <= 500, go: function () { A.draft = Object.assign({}, A.draft, potsPatch(A.draft, pn), { potNote: (fv('pn') || '').trim() }); shut(); } } };
       break;
     }
     case 'bline': {
@@ -7691,7 +7691,7 @@ function shareStatement(w) { wstOpen(w); }
 function startEdit(b) {
   var r = rec(b.recipe) || GHOST_REC; if (!r) { say('وصفة هذه الطبخة غير متوفرة للتعديل'); return; }
   var i = inst(b.inst), d = newDraft(b.kind, !!(i && i.init));
-  d.step = 2; d.rec = r.id; d.inst = b.inst || null; d.pots = b.pots || 1; d.portions = b.portions || ''; d.editId = b.id; d.date = b.date; d.dish = b.dish && b.dish !== r.name ? b.dish : '';
+  d.step = 2; d.rec = r.id; d.inst = b.inst || null; d.pots = b.pots || 1; d.potNote = b.potNote || ''; d.portions = b.portions || ''; d.editId = b.id; d.date = b.date; d.dish = b.dish && b.dish !== r.name ? b.dish : '';
   draftFromBatch(d, b, r);
   open('batch', { draft: d });
 }
@@ -7700,7 +7700,7 @@ function startRepeat(b) {
   if (isClosed()) { openSh({ t: 'locked', what: 'batch' }); return; }
   var r = rec(b.recipe) || GHOST_REC; if (!r) { say('وصفة هذه الطبخة غير متوفرة للتكرار'); return; }
   var i = inst(b.inst), d = newDraft(b.kind, !!(i && i.init));
-  d.step = 2; d.rec = r.id; d.inst = b.inst || null; d.pots = b.pots || 1; d.portions = b.portions || ''; d.date = today(); d.dish = b.dish && b.dish !== r.name ? b.dish : '';
+  d.step = 2; d.rec = r.id; d.inst = b.inst || null; d.pots = b.pots || 1; d.potNote = b.potNote || ''; d.portions = b.portions || ''; d.date = today(); d.dish = b.dish && b.dish !== r.name ? b.dish : '';
   draftFromBatch(d, b, r);
   open('batch', { draft: d });
 }
@@ -7713,7 +7713,7 @@ function saveBatch() {
   }
   if (d.editId) {
     var b = E.editBatch(S, d.editId, { dish: d.dish || r.name, pots: d.pots, lines: batchLinesOut(dLines()) });
-    b.portions = Number(d.portions) || 0; applyPricing(b, d);
+    b.portions = Number(d.portions) || 0; b.potNote = d.potNote || ''; applyPricing(b, d);
     setState({ page: 'main', tab: 'kitchen', kk: d.kind, draft: null, sh: null }); mutated('حُفظ تعديل «' + r.name + '» وعُدّلت الأرصدة بالفرق');
     return;
   }
@@ -7769,7 +7769,7 @@ function bwWhen(mode) {
 /* تحويل طبخة مسجّلة إلى طبخة مخططة في تاريخ قادم: تُعاد موادها الآن وتُخصم عند بدئها في يومها */
 function doBatchToPlan(id, dt) {
   var b = E.by(S.batches, id), r = rec(b.recipe), i0 = E.by(S.insts || [], b.inst), d = newDraft(b.kind, !!(i0 && i0.init));
-  d.rec = r.id; d.pots = b.pots; d.inst = b.inst || null; d.portions = b.portions || ''; d.date = dt; d.dish = b.dish && b.dish !== r.name ? b.dish : ''; draftFromBatch(d, b, r);
+  d.rec = r.id; d.pots = b.pots; d.potNote = b.potNote || ''; d.inst = b.inst || null; d.portions = b.portions || ''; d.date = dt; d.dish = b.dish && b.dish !== r.name ? b.dish : ''; draftFromBatch(d, b, r);
   E.voidBatch(S, id, today());
   S.plans = S.plans || []; S.plans.push(planFromDraft(d, newId('p', S.plans)));
   audit('تحويل «' + batchName(b) + '» إلى طبخة مخططة ليوم ' + dlabel(dt)); shut(); mutated('صارت «' + batchName(b) + '» طبخة مخططة ' + dlabel(dt) + '، وأُعيدت موادها الآن');
