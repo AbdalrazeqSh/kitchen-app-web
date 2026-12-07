@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.324';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.325';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -11,6 +11,8 @@ function iso(d) { d = d || new Date(); var m = d.getMonth() + 1, dd = d.getDate(
 function dshow(s) { var p = s.split('-'); return +p[2] + '/' + +p[1] + '/' + p[0]; }
 var DN = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'], MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 function dlong(s) { var d = new Date(s + 'T12:00:00'); return DN[d.getDay()] + ' ' + d.getDate() + ' ' + MN[d.getMonth()] + ' ' + d.getFullYear(); }
+/* ترتيب العرض على الشاشة: الأحدث أولًا (القديم أسفل)، وتعادل التاريخ يُقدَّم الأحدث إدخالًا؛ المخرجات المصدَّرة تبقى زمنية */
+function newest(a) { return (a || []).map(function (x, k) { return [x, k]; }).sort(function (p, q) { var d = (q[0].date || '') < (p[0].date || '') ? -1 : (q[0].date || '') > (p[0].date || '') ? 1 : 0; return d || q[1] - p[1]; }).map(function (e) { return e[0]; }); }
 function dlabel(s) { var t = iso(), y = iso(new Date(Date.now() - 864e5)); return s === t ? 'اليوم' : s === y ? 'أمس' : DN[new Date(s + 'T12:00:00').getDay()] + ' ' + dshow(s).slice(0, -5); }
 function r2(n) { return Math.round(n * 100) / 100; }
 function r3(n) { return Math.round(n * 1000) / 1000; }
@@ -2848,10 +2850,10 @@ function initSheet(sh) {
     case 'init': {
       var ni = inst(sh.id), na = iniAcct(ni);
       var rows = [X({ subt: true, title: na.diff || na.bs.some(function (b) { return b.agreed != null; }) ? 'المتفق عليه' : 'التكلفة', sub: (na.bs.length ? pl(na.bs.length, 'طبخة واحدة', '2 طبخة', 'طبخات') : 'بلا طبخات') + (na.bs.some(function (b) { return b.agreed != null; }) ? ' · التكلفة ' + money(na.rawCost) + ' · ' + (na.diff >= 0 ? 'ربح ' : 'خسارة ') + money(Math.abs(na.diff)) : ''), tag: money(na.cost), tagTone: 'mute' })];
-      (ni.chg || []).forEach(function (c) { rows.push(X({ title: chgTitle(c), sub: c.date ? dlabel(c.date) : '', tag: money(c.amt), tagTone: 'mute', chev: true, go: function () { iniChgOpen(ni, c); } })); });
-      (ni.pay || []).forEach(function (c) { rows.push(phRow({ title: 'دفعة' + (c.note ? ': ' + c.note : ''), sub: c.date ? dlabel(c.date) : '', tag: '− ' + money(c.amt), tagTone: 'ok', chev: true, go: function () { iniPayOpen(ni, c); } }, c, 'دفعة من ' + ni.name)); });
+      newest(ni.chg).forEach(function (c) { rows.push(X({ title: chgTitle(c), sub: c.date ? dlabel(c.date) : '', tag: money(c.amt), tagTone: 'mute', chev: true, go: function () { iniChgOpen(ni, c); } })); });
+      newest(ni.pay).forEach(function (c) { rows.push(phRow({ title: 'دفعة' + (c.note ? ': ' + c.note : ''), sub: c.date ? dlabel(c.date) : '', tag: '− ' + money(c.amt), tagTone: 'ok', chev: true, go: function () { iniPayOpen(ni, c); } }, c, 'دفعة من ' + ni.name)); });
       rows.push(X({ total: true, title: 'المتبقي', tag: money(na.due), tagTone: na.due > 0 ? 'warn' : 'ok' }));
-      na.bs.forEach(function (b) { rows.push(X({ icon: 'i-pot', icTone: 'warn', title: batchName(b), sub: dlabel(b.date) + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور'), tag: stCostTxt(b), tagTone: 'mute', chev: true, go: function () { openSh({ t: 'bview', id: b.id }); }, lp: function () { batchQa(b); } })); });
+      newest(na.bs).forEach(function (b) { rows.push(X({ icon: 'i-pot', icTone: 'warn', title: batchName(b), sub: dlabel(b.date) + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور'), tag: stCostTxt(b), tagTone: 'mute', chev: true, go: function () { openSh({ t: 'bview', id: b.id }); }, lp: function () { batchQa(b); } })); });
       return { acts: [X({ title: 'كشف الحساب', icon: 'i-doc', go: function () { openSh({ t: 'stmt', id: ni.id }, { m: '' }); } }), X({ title: 'إضافة مبلغ', icon: 'i-plus', go: function () { openSh({ t: 'iniChg', id: ni.id }, { amt: '', note: '', kind: '' }); } })], title: ni.name, sub: ni.occ || (ni.init ? 'مبادرة' : 'مؤسسة'), rows: rows,
         ft: { label: 'تسجيل دفعة', ok: true, go: function () { openSh({ t: 'iniPay', id: ni.id }, { fund: defFund(), amt: '', note: '', rate: '' }); } },
         ft2: { label: 'طبخة جديدة', go: function () { startIniBatch(ni.id); } } };
@@ -4249,18 +4251,18 @@ function stmtSheet(sh) {
   var i = inst(sh.id), ym = stCurM(i); stSvInit(i); var stActs = [X({ title: 'دفعة', icon: 'i-wallet', go: function () { A.stM = ym; openSh({ t: 'iniPay', id: i.id }, { fund: defFund(), amt: '', note: '', rate: '' }); } }), X({ title: 'إضافة مبلغ', icon: 'i-plus', go: function () { A.stM = ym; openSh({ t: 'iniChg', id: i.id }, { amt: '', note: '', kind: '' }); } }), X({ title: 'طبخة جديدة', icon: 'i-pot', go: function () { startIniBatch(i.id); } })], a = stAcct(i, ym, stOpt(i).bill), sent = (S.settings.stmtSent || {})[stKey(i, ym)], late = stLate(i, ym, a);
   var ms = stMonths(i), rows = [];
   if (a.prev) rows.push(X({ title: 'الرصيد السابق', sub: 'قبل ' + (ym === 'all' ? '' : monthLabel(ym)), tag: money(a.prev), tagTone: a.prev > 0 ? 'warn' : 'ok' }));
-  a.bs.forEach(function (b) {
+  newest(a.bs).forEach(function (b) {
     rows.push(X({ icon: 'i-pot', icTone: (b.fixTs || 0) > (sent || 0) && sent ? 'bad' : 'warn', title: batchName(b), sub: dlabel(b.date) + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور') + (b.fixTs ? ' · عُدّلت' : ''),
       tag: stCostTxt(b, stOpt(i).bill), tagTone: sent && (b.fixTs || 0) > sent ? 'bad' : 'mute', chev: true, go: function () { openSh({ t: 'bview', id: b.id }); }, lp: function () { batchQa(b); } }));
   });
   /* الطبخات المخططة لهذه الجهة: على الشاشة فقط (لي فقط)، بلا مبلغ ولا تدخل المستحق ولا الكشف المُصدَّر */
   var pls = plans().filter(function (p) { return p.inst === i.id && (ym === 'all' || (p.date || '').slice(0, 7) === ym); });
-  pls.forEach(function (p) {
+  newest(pls).forEach(function (p) {
     rows.push(X({ icon: 'i-calendar', icTone: 'info', title: planName(p), sub: dlabel(p.date) + ' · ' + pl(p.pots || 0, 'قدر واحد', 'قدران', 'قدور'), tag: 'مخططة', tagTone: 'mute', chev: true, go: function () { openSh({ t: 'planView', id: p.id }); } }));
   });
   if (!a.bs.length && !pls.length) rows.push(X({ title: 'لا طبخات في هذا الشهر', tag: money(0), tagTone: 'mute' }));
-  a.chg.forEach(function (c) { rows.push(X({ title: chgTitle(c), sub: c.date ? dlabel(c.date) : '', tag: money(c.amt), tagTone: 'mute', chev: true, go: function () { iniChgOpen(i, c); } })); });
-  a.pay.forEach(function (c) { rows.push(X({ title: 'دفعة' + (c.note ? ': ' + c.note : ''), sub: c.date ? dlabel(c.date) : '', tag: '− ' + money(c.amt), tagTone: 'ok', chev: true, go: function () { iniPayOpen(i, c); } })); });
+  newest(a.chg).forEach(function (c) { rows.push(X({ title: chgTitle(c), sub: c.date ? dlabel(c.date) : '', tag: money(c.amt), tagTone: 'mute', chev: true, go: function () { iniChgOpen(i, c); } })); });
+  newest(a.pay).forEach(function (c) { rows.push(X({ title: 'دفعة' + (c.note ? ': ' + c.note : ''), sub: c.date ? dlabel(c.date) : '', tag: '− ' + money(c.amt), tagTone: 'ok', chev: true, go: function () { iniPayOpen(i, c); } })); });
   rows.push(X({ total: true, title: stOpt(i).lbl, tag: money(a.due), tagTone: a.due > 0 ? 'warn' : 'ok' }));
   var nt = late ? { text: 'عُدّل ' + pl(late, 'طبخة واحدة', 'طبختان', 'طبخات') + ' بعد إرسال الكشف (' + atLabel(sent) + '): أرسل نسخة جديدة.', tone: 'warn' }
     : sent ? { text: 'أُرسل هذا الكشف في ' + atLabel(sent) + '.', tone: 'info' }
