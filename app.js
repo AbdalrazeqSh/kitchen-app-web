@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.311';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.312';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7124,7 +7124,7 @@ function shDesc() {
       ];
       if ((it.alias || []).length) cfg.push(X({ title: 'أسماء أخرى', tag: it.alias.join('، '), tagTone: 'mute' }));
       R = { title: it.name, sub: 'آخر سعر ' + money(it.price || 0) + ' للـ' + it.unit + (st.rank < 3 ? ' · ' + st.t : ''),
-        rows: info.concat(mv.map(function (m) { var mgo = moveGo(m, it); return phRow({ title: (isRet(m) ? 'إرجاع' : KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' && !(isRet(m) && m.note === 'إرجاع') ? ' · ' + m.note : ''), sub: (m.date === td0 ? 'اليوم' : dlabel(m.date)), rbg: m.date === td0 ? '#EAF5EE' : undefined, tag: (m.q > 0 ? 'دخل ' : 'خرج ') + fmt(Math.abs(m.q)) + ' ' + it.unit, tagTone: m.q > 0 ? 'ok' : 'bad', go: mgo, chev: !!mgo }, m, it.name + ' · ' + dlabel(m.date)); }), cfg), empty: '',
+        rows: info.concat(mv.map(function (m) { var mgo = moveGo(m, it); return phRow({ title: (isRet(m) ? 'إرجاع' : KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' && !(isRet(m) && m.note === 'إرجاع') ? ' · ' + m.note : ''), sub: (m.date === td0 ? 'اليوم' : dlabel(m.date)), rbg: m.date === td0 ? '#ECEFF7' : undefined, tag: (m.q > 0 ? 'دخل ' : 'خرج ') + fmt(Math.abs(m.q)) + ' ' + it.unit, tagTone: m.q > 0 ? 'ok' : 'bad', go: mgo, chev: !!mgo }, m, it.name + ' · ' + dlabel(m.date)); }), cfg), empty: '',
         acts: [X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'adjust', item: it.id }, { led: l, how: 'amt', why: '', unitMode: 'base', qty: '', note: '', day: '0', dtxt: '' }); } }), X({ title: 'صرف', icon: 'i-box', go: function () { openSh({ t: 'issue', item: it.id }, { led: l, qty: '', why: '' }); } }), X({ title: 'إرجاع', icon: 'i-plus', go: function () { openSh({ t: 'return', item: it.id, led: l }, { led: l, qty: '', why: '' }); } })],
         ft: { label: 'استلام ' + it.name, ok: true, go: function () { openSh({ t: 'recv', item: it.id }, { led: l, unitMode: 'base', qty: '', price: '' }); } },
         ft2: { label: 'تعديل البيانات', go: function () { openItemEdit(it); } } };
