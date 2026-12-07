@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.318';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.319';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7341,13 +7341,15 @@ function shDesc() {
         fields: (d.pots > 1 ? [fBy(d.pots)] : []).concat([fText('qty', (bPot ? 'الكمية الفعلية لكل قدر' : 'الكمية الفعلية للطبخة كلها') + ' (' + bl0.unit + ')', '0', 'decimal')]),
         note: { text: bPot && fv('qty') !== '' ? 'الإجمالي للطبخة: ' + qtyU(bTot, bl0.unit) + ' (' + fmt(num('qty')) + ' × ' + d.pots + ').' : 'تعديل هنا لا يغيّر الوصفة. لتغيير الوصفة نفسها استخدم صفحة الوصفة.', tone: bPot && fv('qty') !== '' ? 'ok' : 'info' },
         ft: { label: 'حفظ الكمية', ok: fv('qty') !== '' && num('qty') >= 0, go: function () { var o = Object.assign({}, A.draft.over); o[bl0.id] = bTot; A.draft = Object.assign({}, A.draft, { over: o }); shut(); } },
-        ft2: { label: 'إزالة الصنف من هذه الطبخة', go: function () {
-          var cur = A.draft, nd;
-          if (bl0.extra) { var o2 = Object.assign({}, cur.over); delete o2[bl0.id]; nd = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== bl0.id; }), over: o2 }); }
-          else { var dl = Object.assign({}, cur.del); dl[bl0.id] = true; nd = Object.assign({}, cur, { del: dl }); }
-          A.draft = nd; shut();
-        } },
-        acts: [X({ title: 'استبدال', icon: 'i-sync', go: function () { openSh({ t: 'bswap', from: bl0.id }); } })] };
+        actsOrd: '9',
+        acts: [
+          X({ title: 'استبدال', icon: 'i-sync', go: function () { openSh({ t: 'bswap', from: bl0.id }); } }),
+          X({ title: 'إزالة', icon: 'i-x', go: function () {
+            var cur = A.draft, nd;
+            if (bl0.extra) { var o2 = Object.assign({}, cur.over); delete o2[bl0.id]; nd = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== bl0.id; }), over: o2 }); }
+            else { var dl = Object.assign({}, cur.del); dl[bl0.id] = true; nd = Object.assign({}, cur, { del: dl }); }
+            A.draft = nd; shut();
+          } })] };
       break;
     }
     case 'bswap': {
@@ -7364,6 +7366,10 @@ function shDesc() {
           if (sw0.extra) ex3 = ex3.filter(function (e) { return e.item !== sw0.id; }); else dl3[sw0.id] = true;
           A.draft = Object.assign({}, cur, { over: o3, del: dl3, extra: ex3.concat([{ item: id, qty: sw0.actual }]) });
           shut(); say('استُبدل «' + sw0.name + '» بـ«' + item(id).name + '»');
+          if (item(id).unit !== sw0.unit) { /* وحدة البديل تختلف: الرقم نفسه لا يصح، فتُفتح كميته للتعديل */
+            say('وحدة «' + item(id).name + '» ' + item(id).unit + ' لا ' + sw0.unit + '، عدّل الكمية');
+            openSh({ t: 'bline', id: id }, { qty: String(sw0.actual), by: 'all' });
+          }
         } });
       break;
     }
