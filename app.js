@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.326';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.327';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -387,7 +387,7 @@ function safeSheet(sh) {
   switch (sh.t) {
     case 'snaps': {
       var rows = BKM.slice().reverse().map(function (e) {
-        return X({ icon: 'i-clock', icTone: e.why === 'auto' ? 'info' : 'warn', title: dlabel(e.d) + ' · ' + new Date(e.t).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }), sub: (e.why === 'auto' ? 'لقطة تلقائية' : 'لقطة أمان قبل استعادة') + ' · ' + pl(e.mv, 'حركة واحدة', 'حركتان', 'حركات'), chev: true,
+        return X({ icon: 'i-clock', icTone: e.why === 'auto' ? 'info' : 'info', title: dlabel(e.d) + ' · ' + new Date(e.t).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }), sub: (e.why === 'auto' ? 'لقطة تلقائية' : 'لقطة أمان قبل استعادة') + ' · ' + pl(e.mv, 'حركة واحدة', 'حركتان', 'حركات'), chev: true,
           go: function () { openSh({ t: 'snapGo', at: e.t }); } });
       });
       return { title: 'العودة إلى يوم سابق', sub: 'آخر 30 يومًا على هذا الجهاز · كل لقطة هي حالة التطبيق وقتها', rows: rows, empty: 'لا لقطات بعد، تُؤخذ أول لقطة عند فتح التطبيق' };
@@ -400,7 +400,7 @@ function safeSheet(sh) {
     }
     case 'errlog': {
       return { title: 'سجل الأخطاء', sub: ERRS.length ? pl(ERRS.length, 'خطأ واحد', 'خطآن', 'أخطاء') : 'لا أخطاء مسجّلة',
-        rows: ERRS.map(function (x) { return X({ icon: 'i-lock', icTone: 'bad', title: new Date(x.t).toLocaleString('ar') + ' · ' + x.src, sub: String(x.m).split('\n')[0].slice(0, 120) }); }), empty: 'لا أخطاء مسجّلة',
+        rows: ERRS.map(function (x) { return X({ icon: 'i-lock', icTone: 'info', title: new Date(x.t).toLocaleString('ar') + ' · ' + x.src, sub: String(x.m).split('\n')[0].slice(0, 120) }); }), empty: 'لا أخطاء مسجّلة',
         ft: { label: 'نسخ السجل لإرساله', ok: ERRS.length > 0, go: function () { copyText(errText(), 'نُسخ السجل، الصقه حيث تشاء'); } },
         ft2: ERRS.length ? { label: 'مسح السجل', go: function () { ERRS = []; lss('kitchen_errs', []); render(); } } : null };
     }
@@ -932,7 +932,7 @@ function assetSheet(sh) {
       break;
     }
     case 'asset': {
-      var ast = asset(sh.id), ar = [X({ total: true, title: 'الإجمالي', sub: aAgeTxt(ast), tag: fmt(aTot(ast)) + ' قطعة', tagTone: aStale(ast) ? 'info' : 'ok' }), X({ title: 'سليم وجاهز', tag: fmt(ast.qty || 0), tagTone: 'ok' }),
+      var ast = asset(sh.id), ar = [X({ total: true, title: 'الإجمالي', sub: aAgeTxt(ast), tag: fmt(aTot(ast)) + ' قطعة', tagTone: 'info' }), X({ title: 'سليم وجاهز', tag: fmt(ast.qty || 0), tagTone: 'ok' }),
         X({ title: 'معطّل', sub: ast.bad > 0 ? 'يحتاج إصلاحًا أو استبدالًا' : '', tag: fmt(ast.bad || 0), tagTone: ast.bad > 0 ? 'warn' : 'mute' }), X({ title: 'معار للخارج', tag: fmt(ast.out || 0), tagTone: 'mute' }), X({ title: 'الفئة', tag: ast.cat, tagTone: 'mute' }), X({ title: 'مكانه', tag: ast.loc, tagTone: 'mute' })];
       if (ast.note) ar.push(X({ title: 'ملاحظة', sub: ast.note }));
       ar.push(X({ icon: 'i-pencil', icTone: 'mute', title: 'تعديل البيانات', sub: 'الاسم والفئة والمكان والملاحظة', chev: true, go: function () { openSh({ t: 'assetEdit', id: ast.id }, { name: ast.name, cat: ast.cat, catNew: '', loc: ast.loc, locNew: '', note: ast.note || '' }); } }));
@@ -964,7 +964,7 @@ function assetSheet(sh) {
       var sta = AA().slice().sort(function (a, b) { return (bd(b)) - (bd(a)); }), nst = sta.filter(aStale).length;
       function bd(a) { var d = aDays(a); return d == null ? 999 : d; }
       R = { title: 'جرد الموجودات', sub: nst ? nst + ' من ' + sta.length + ' يلزم جردها (أكثر من 30 يومًا)' : 'كلها مجرودة حديثًا', rows: sta.map(function (a) {
-          return X({ icon: aIcon(a.cat), icTone: aStale(a) ? 'warn' : 'mute', title: a.name, sub: aAgeTxt(a) + ' · ' + a.loc, tag: fmt(aTot(a)), tagTone: aStale(a) ? 'info' : 'ok', chev: true, go: function () { openSh({ t: 'assetCount', id: a.id }, { cq: String(a.qty || 0), cb: String(a.bad || 0), co: String(a.out || 0) }); }, lp: function () { assetQa(a); } });
+          return X({ icon: aIcon(a.cat), icTone: aStale(a) ? 'info' : 'mute', title: a.name, sub: aAgeTxt(a) + ' · ' + a.loc, tag: fmt(aTot(a)), tagTone: aStale(a) ? 'info' : 'ok', chev: true, go: function () { openSh({ t: 'assetCount', id: a.id }, { cq: String(a.qty || 0), cb: String(a.bad || 0), co: String(a.out || 0) }); }, lp: function () { assetQa(a); } });
         }), empty: 'لا موجودات', note: { text: 'اضغط على أي موجود، وأدخل ما عددته فعلًا. الأقدم جردًا في الأعلى.', tone: 'info' } };
       break;
     }
@@ -1321,8 +1321,8 @@ function calQa(o) {
 function calRow(o) {
   var e = o.e, sub = [o.t ? cTime(o.t) : 'طوال اليوم']; if (e.party) sub.push(e.party); if (e.rep) sub.push('يتكرر'); if (o.auto) sub.push('تلقائي');
   if (e.kind === 'event') return X({ icon: 'i-book', icTone: o.off < 0 ? 'mute' : 'info', title: e.title, sub: sub.join(' · '), tag: o.off < 0 ? 'جرى' : o.off === 0 ? 'اليوم' : 'قادم', tagTone: o.off < 0 ? 'mute' : 'info', chev: true, go: function () { openSh({ t: 'calEv', key: o.key }); }, lp: function () { calQa(o); } });
-  var late = !o.done && o.off < 0, tg = o.done ? ['تمّ', 'ok'] : late ? ['متأخر', 'bad'] : e.kind === 'pay' && e.amt ? [money(e.amt) + (e.dir === 'in' ? ' · قبض' : ' · دفع'), e.dir === 'in' ? 'ok' : 'warn'] : o.off === 0 ? ['اليوم', 'info'] : ['', 'mute'];
-  return X({ icon: calKindIc(e.kind), icTone: o.done ? 'ok' : late ? 'bad' : e.kind === 'pay' ? 'warn' : 'info', title: e.title, sub: sub.join(' · '), tag: tg[0], tagTone: tg[1], chev: true, go: function () { openSh({ t: 'calEv', key: o.key }); }, lp: function () { calQa(o); } });
+  var late = !o.done && o.off < 0, tg = o.done ? ['تمّ', 'mute'] : late ? ['متأخر', 'info'] : e.kind === 'pay' && e.amt ? [money(e.amt) + (e.dir === 'in' ? ' · قبض' : ' · دفع'), e.dir === 'in' ? 'ok' : 'bad'] : o.off === 0 ? ['اليوم', 'info'] : ['', 'mute'];
+  return X({ icon: calKindIc(e.kind), icTone: o.done ? 'mute' : 'info', title: e.title, sub: sub.join(' · '), tag: tg[0], tagTone: tg[1], chev: true, go: function () { openSh({ t: 'calEv', key: o.key }); }, lp: function () { calQa(o); } });
 }
 function calToday() {
   var oc = calOccs(-45, 0).filter(function (o) { return o.e.kind !== 'event' && (!o.done && !o.auto || (o.auto && !o.done && o.off === 0)); }), late = oc.filter(function (o) { return o.off < 0; }), td = oc.filter(function (o) { return o.off === 0; });
@@ -1525,7 +1525,7 @@ function pgPad() {
   bl.push(B('rows', { title: 'المهام' + (tasks.length ? ' (' + tasks.length + ')' : ''), act: 'مهمة', actGo: padNewTask, items: tasks.map(calRow), empty: 'لا مهام. أضف ما تريد تذكّره بتاريخه ووقته.' }));
   var shop = padShopOpen(), left = shop.filter(function (x) { return !x.done; }).length, sho = padShort();
   bl.push(B('rows', { title: 'المشتريات' + (shop.length ? ' (' + left + ')' : ''), act: 'صنف', actGo: function () { openSh({ t: 'padShop' }, { pitems: '' }); }, all: true,
-    items: shop.map(function (x) { return X({ icon: x.done ? 'i-check' : 'i-dot', icTone: x.done ? 'ok' : 'mute', title: x.t, tag: x.done ? 'اشتُري' : '', tagTone: 'ok', go: function () { padToggle(x.id); }, lp: function () { qa(x.t, '', [['حذف', 'i-x', function () { shut(); P.shop = P.shop.filter(function (y) { return y.id !== x.id; }); save(); render(); }]]); } }); }),
+    items: shop.map(function (x) { return X({ icon: x.done ? 'i-check' : 'i-dot', icTone: 'mute', title: x.t, tag: x.done ? 'اشتُري' : '', tagTone: 'mute', go: function () { padToggle(x.id); }, lp: function () { qa(x.t, '', [['حذف', 'i-x', function () { shut(); P.shop = P.shop.filter(function (y) { return y.id !== x.id; }); save(); render(); }]]); } }); }),
     empty: 'لا مشتريات. اكتب ما تحتاج جلبه.' }));
   var sa = [];
   if (sho.length) sa.push(X({ title: 'من النواقص', icon: 'i-box', go: function () { openSh({ t: 'padShort' }, {}); } }));
@@ -1534,7 +1534,7 @@ function pgPad() {
   if (sa.length) bl.push(B('acts', { items: sa }));
   var ns = padNotes(false), na = padNotes(true);
   bl.push(B('rows', { title: 'الملاحظات' + (ns.length ? ' (' + ns.length + ')' : ''), act: 'ملاحظة', actGo: function () { openSh({ t: 'padNote', id: '' }, padNoteForm(null)); },
-    items: ns.map(function (n) { var ln = String(n.b || '').split('\n')[0]; return X({ icon: n.pin ? 'i-heart' : 'i-pencil', icTone: n.pin ? 'warn' : 'mute', title: n.t || ln || 'ملاحظة', sub: n.t ? ln : '', chev: true, go: function () { openSh({ t: 'padNote', id: n.id }, padNoteForm(n)); } }); })
+    items: ns.map(function (n) { var ln = String(n.b || '').split('\n')[0]; return X({ icon: n.pin ? 'i-heart' : 'i-pencil', icTone: n.pin ? 'info' : 'mute', title: n.t || ln || 'ملاحظة', sub: n.t ? ln : '', chev: true, go: function () { openSh({ t: 'padNote', id: n.id }, padNoteForm(n)); } }); })
       .concat(na.length ? [X({ more: true, title: 'المؤرشفة (' + na.length + ')', go: function () { openSh({ t: 'padArc' }, {}); } })] : []), empty: 'لا ملاحظات.' }));
   bl.push(B('rows', { items: [X({ icon: 'i-calendar', icTone: 'info', title: 'التقويم والتنبيهات', sub: calSummary(), chev: true, go: function () { open('cal'); } })] }));
   return bl;
@@ -1791,10 +1791,10 @@ function daySheet(sh) {
     case 'close': {
       var hol = isHol(), miss = hol ? 0 : E.wDay(S, today()).none, crit = 0, unc = unconfDay().length;
       ledgers().forEach(function (l) { if (l.ext) return; itemsIn(l.id).forEach(function (it) { var q = E.balance(S, l.id, it.id); if (alertable(l, it, q) && stStatus(q, it.id).rank <= 1) crit++; }); });
-      var chk = function (ok, title, subt, tab, extra) { return X({ title: title, sub: subt, tag: ok ? 'جاهز' : 'ناقص', tagTone: ok ? 'ok' : 'warn', chev: !ok && !!tab, go: !ok && tab ? function () { setState(Object.assign({ sh: null, form: {}, page: 'main', tab: tab }, extra || {})); } : noop }); };
+      var chk = function (ok, title, subt, tab, extra) { return X({ title: title, sub: subt, tag: ok ? 'جاهز' : 'ناقص', tagTone: ok ? 'mute' : 'info', chev: !ok && !!tab, go: !ok && tab ? function () { setState(Object.assign({ sh: null, form: {}, page: 'main', tab: tab }, extra || {})); } : noop }); };
       var ch = repChg(), rp;
       if (d.reopened) rp = ch.length ? X({ title: 'تقرير المراقب', sub: 'يصله معدَّلًا رقم ' + d.reopened.n + ' (تعديل في: ' + ch.join('، ') + ')', tag: 'سيُرسل', tagTone: 'warn' }) : X({ title: 'تقرير المراقب', sub: 'لا تغيير عمّا أُرسل: لن يُرسل شيء جديد', tag: 'بلا تغيير', tagTone: 'ok' });
-      else if (d.closed && d.sent) rp = X({ title: 'تقرير المراقب', sub: 'جاهز · النسخة ' + d.sent.ver, tag: 'جاهز', tagTone: 'ok' });
+      else if (d.closed && d.sent) rp = X({ title: 'تقرير المراقب', sub: 'جاهز · النسخة ' + d.sent.ver, tag: 'جاهز', tagTone: 'mute' });
       else rp = chk(true, 'تقرير المراقب', 'يُجهَّز تلقائيًا بلا أسعار');
       R = { title: 'إغلاق اليوم', sub: dlong(today()), rows: [
           chk(!miss, hol ? 'الدوام' : 'حضور كل العمال', hol ? 'عطلة: ' + hol.reason : miss ? pl(miss, 'عامل واحد لم يُسجَّل', 'عاملان لم يُسجَّلا', 'عمال لم يُسجَّلوا') + ' · اضغط للتسجيل' : 'مسجّل للجميع', 'workers', { wmode: 'att' }),
@@ -1821,7 +1821,7 @@ function daySheet(sh) {
       break;
     }
     case 'locked': {
-      R = { title: 'اليوم مغلق', sub: LOCKN[sh.what] || '', rows: [X({ icon: 'i-lock', icTone: 'ok', title: 'تقرير المراقب', sub: 'النسخة ' + (d.rv || 1), tag: 'مغلق', tagTone: 'mute' })],
+      R = { title: 'اليوم مغلق', sub: LOCKN[sh.what] || '', rows: [X({ icon: 'i-lock', icTone: 'mute', title: 'تقرير المراقب', sub: 'النسخة ' + (d.rv || 1), tag: 'مغلق', tagTone: 'mute' })],
         note: { text: 'هذا يغيّر ما في تقرير المراقب. أعد فتح اليوم بسبب يُسجَّل، ويصله تقرير معدَّل برقم جديد. الحضور والدفعات تبقى مفتوحة.', tone: 'info' },
         ft: { label: 'إعادة فتح اليوم', ok: true, go: function () { openSh({ t: 'reopen' }, { why: '' }); } }, ft2: { label: 'ليس الآن', go: function () { shut(); } } };
       break;
@@ -2118,7 +2118,7 @@ function pgFunds() {
   if (L.length > 1) bl.push(B('seg', { items: [X({ label: 'الكل', on: !ff, go: function () { setState({ fFeed: '', fN: 8 }); } })].concat(L.map(function (f) { return X({ label: f.name, on: ff === f.id, go: function () { setState({ fFeed: f.id, fN: 8 }); } }); })) }));
   bl.push(B('rows', { title: 'آخر الحركات', all: true, items: items, empty: 'لا حركات بعد' }));
   bl.push(B('rows', { title: 'الأرصدة', act: 'رصيد', actGo: function () { openSh({ t: 'fAdd' }, {}); }, items: L.map(function (f) {
-    return X(Object.assign({ icon: f.w ? 'i-users' : 'i-wallet', icTone: f.w ? 'info' : 'ok', title: f.name, sub: fKind(f), chev: true, go: function () { open('fund', { fid: f.id }); } }, fBalEq(f), !fBal(f.id, fMain(f)) && !(f.curs.length > 1 && fBal(f.id, f.curs[1])) ? { endTone: 'mute' } : {}));
+    return X(Object.assign({ icon: f.w ? 'i-users' : 'i-wallet', icTone: 'info', title: f.name, sub: fKind(f), chev: true, go: function () { open('fund', { fid: f.id }); } }, fBalEq(f), !fBal(f.id, fMain(f)) && !(f.curs.length > 1 && fBal(f.id, f.curs[1])) ? { endTone: 'mute' } : {}));
   }), empty: 'لا أرصدة بعد' }));
   bl.push(B('kpi', { items: [X({ label: 'مستحق لك', value: moneyT(oweInst()), sub: 'من الطبخ الخارجي', go: function () { openSh({ t: 'kOweI' }); } }), X({ label: 'عليك', value: moneyT(oweWork()), sub: 'للعمال', go: function () { openSh({ t: 'kOweW' }); } })] }));
   return bl;
@@ -2275,7 +2275,7 @@ function moneySheet(sh) {
         rows: [X({ title: 'التصنيف', sub: m.cat ? 'مختار' : 'مخمَّن من البيان', tag: catName(catOf(m)), tagTone: 'info' })].concat(m.memo ? [X({ title: 'ملاحظة', sub: m.memo })] : []).concat([ X({ title: 'المبلغ', sub: m.dir === 'in' ? 'وارد' : 'ناقص', tag: sg(m.dir, cv ? money(m.ils) : fTxt(m.cur, m.amt)), tagTone: m.dir === 'in' ? 'ok' : 'bad' }), cv ? X({ title: 'يقابله بالدولار', sub: 'سعر الصرف ' + m.rate, tag: usdTxt(m.amt), tagTone: 'mute' }) : null, m.w ? X({ title: wk(m.w).name, sub: 'دفعة من حساب العامل' }) : null].filter(Boolean)),
         note: { text: m.void ? 'حركة ملغاة: بقيت في السجل ولا تُحتسب.' : m.w && m.wl ? 'دفعة مرتبطة بحساب العامل: إلغاؤها يُعيد المبلغ إلى حسابه.' : m.x ? 'جزء من تحويل بين رصيدين: يُلغى طرفاه معًا.' : 'الحركات لا تُحذف، والإلغاء يُبقيها في السجل.', tone: m.void || (m.w && m.wl) ? 'warn' : 'info' },
         ft: { label: 'إغلاق', ok: true, go: shut }, ft2: m.void ? null : { label: 'إلغاء الحركة', go: function () { voidMove(m.id); } } };
-      if (m.ph) R.rows.push(phRow({ icon: 'i-image', icTone: 'ok', title: 'صورة الوصل', sub: 'اضغط لفتحها', tag: 'مرفقة', tagTone: 'ok' }, m, m.note || ''));
+      if (m.ph) R.rows.push(phRow({ icon: 'i-image', icTone: 'info', title: 'صورة الوصل', sub: 'اضغط لفتحها', tag: 'مرفقة', tagTone: 'info' }, m, m.note || ''));
       else if (!m.void && !(reSrcOk(m) && fv('resrc') === '1')) {
         R.fields = [fPhoto('صورة الوصل أو السند (اختياري)')];
         if (fv('photo')) R.ft = { label: 'حفظ الصورة', ok: true, go: function () { var pid = phTake(); if (pid) { m.ph = pid; audit('أُرفقت صورة بحركة «' + (m.note || '') + '»'); } shut(); mutated('أُرفقت الصورة بالحركة'); } };
@@ -2451,7 +2451,7 @@ function gwCap(rows, key, items) { /* القائمة بأكثر من 6 تُخت�
 function gwRowsX(pv) {
   var rows = [X({ title: 'ستُرسل إلى الشيت', sub: 'حركات التطبيق غير الموجودة فيه', tag: String(pv.send.length), tagTone: pv.send.length ? 'warn' : 'ok' })];
   gwCap(rows, 'send', pv.send.map(function (x) { return X({ title: String(x.m.note || (fund(x.m.h) || {}).name || ''), sub: dlabel(x.m.date) + ' · ' + ((fund(x.m.h) || {}).name || ''), end: (x.m.dir === 'in' ? '+' : '−') + gwAmt(x.m) }); }));
-  rows.push(X({ title: 'موجودة في الشيت أصلًا', sub: 'لن تُرسَل مرة ثانية', tag: String(pv.match.length), tagTone: 'ok' }));
+  rows.push(X({ title: 'موجودة في الشيت أصلًا', sub: 'لن تُرسَل مرة ثانية', tag: String(pv.match.length), tagTone: 'mute' }));
   if (pv.imp && pv.imp.length) {
     rows.push(X({ title: 'ستُستورد إلى التطبيق (حميدا)', sub: 'مكتوبة في تبويب «رصيد مع حميدا» وليست عندك: تُضاف حركات لرصيد حميدا', tag: String(pv.imp.length), tagTone: 'warn' }));
     gwCap(rows, 'imp', pv.imp.map(function (r) { return X({ title: r.n || '—', sub: dshow(r.d) + ' · حميدا', end: r.i ? '+' + r.i : '−' + r.o }); }));
@@ -2466,12 +2466,12 @@ function gwSub() {
   var n = gwOps().length;
   return (S.settings.syncGwAuto ? '' : 'الإرسال التلقائي موقوف · ') + (GW_ERR ? 'تعذّر الإرسال: ' + GW_ERR : n ? n + ' بانتظار الإرسال' : 'كل الحركات في الشيت') + (S.settings.syncGwAt ? ' · آخر إرسال ' + atLabel(S.settings.syncGwAt) : '');
 }
-function gwTag() { return !gwUrl() ? { t: 'غير مربوط', tone: 'mute' } : !gwOk() ? { t: 'يحتاج فحصًا', tone: 'warn' } : !S.settings.syncGwAuto ? { t: 'موقوف', tone: 'mute' } : GW_ERR ? { t: 'خطأ', tone: 'bad' } : gwOps().length ? { t: 'بانتظار', tone: 'warn' } : { t: 'متزامن', tone: 'ok' }; }
+function gwTag() { return !gwUrl() ? { t: 'غير مربوط', tone: 'mute' } : !gwOk() ? { t: 'يحتاج فحصًا', tone: 'info' } : !S.settings.syncGwAuto ? { t: 'موقوف', tone: 'mute' } : GW_ERR ? { t: 'خطأ', tone: 'bad' } : gwOps().length ? { t: 'بانتظار', tone: 'info' } : { t: 'متزامن', tone: 'ok' }; }
 function gwSave() { S.settings.syncGwUrl = (fv('gwurl') || '').trim(); S.settings.syncGwKey = (fv('gwkey') || '').trim(); save(); }
 function gwSheet(sh) {
   if (sh.t !== 'shGw') return null;
   var tg = gwTag(), url = (fv('gwurl') || '').trim(), pv = GW_PV;
-  var rows = [X({ sect: true, icon: 'i-doc', icTone: 'ok', title: 'الحركات المالية', sub: gwSub(), tag: tg.t, tagTone: tg.tone })];
+  var rows = [X({ sect: true, icon: 'i-doc', icTone: 'info', title: 'الحركات المالية', sub: gwSub(), tag: tg.t, tagTone: tg.tone })];
   rows.push(X({ more: true, title: 'فحص قبل الإرسال', go: function () { gwSave(); GW_PV = null; say('جارٍ قراءة الشيت…'); gwPreview(); } }));
   if (GW_ERR) rows.push(X({ title: 'آخر خطأ', sub: GW_ERR }));
   if (GW_PVBUSY) rows.push(X({ title: 'جارٍ قراءة الشيت…', sub: 'قراءة فقط، لا يُكتب فيه شيء' }));
@@ -2550,12 +2550,12 @@ function waKick() {
 }
 function waRows() {
   var rows = [], pv = WA_PV;
-  if (waOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'ok', title: 'العمال', sub: (WA_CHK ? (WA_CHK.bad.length ? 'مخالفات: ' + WA_CHK.bad.length : 'الأرصدة مطابقة') : 'لم يُفحص'), tag: WA_ERR ? 'خطأ' : WA_BUSY ? '…' : 'يعمل', tagTone: WA_ERR ? 'bad' : 'ok' }));
+  if (waOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'info', title: 'العمال', sub: (WA_CHK ? (WA_CHK.bad.length ? 'مخالفات: ' + WA_CHK.bad.length : 'الأرصدة مطابقة') : 'لم يُفحص'), tag: WA_ERR ? 'خطأ' : WA_BUSY ? '…' : 'يعمل', tagTone: WA_ERR ? 'bad' : 'ok' }));
   if (WA_ERR) rows.push(X({ title: 'خطأ العمال', sub: 'العمال · ' + WA_ERR }));
   if (WA_CHK && WA_CHK.unk && WA_CHK.unk.length) rows.push(X({ title: 'حالة حضور غير معرّفة في الشيت', sub: 'العمال · ' + WA_CHK.unk.join('، ') + ' · أضفها لقائمة التصنيفات (T) ولمعادلة «إجمالي المستحق» ثم افحص', tag: String(WA_CHK.unk.length), tagTone: 'bad' }));
   if (WA_CHK) { WA_CHK.bad.forEach(function (b) { rows.push(X({ title: b.n, sub: 'العمال · الرصيد في الشيت يخالف التطبيق', end: b.sheet + ' ≠ ' + b.app, endTone: 'bad' })); }); if (WA_CHK.missing.length) rows.push(X({ title: 'عمال بلا عمود في تبويبك', sub: 'العمال · ' + WA_CHK.missing.join('، '), tag: String(WA_CHK.missing.length), tagTone: 'warn' })); }
   if (pv) {
-    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'العمال · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'bad' }));
+    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'العمال · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'info' }));
     var nmB = { att: 'أيام الحضور', pay: 'الدفعات والسلف', log: 'الإضافات والخصومات' };
     (pv.blocks || []).forEach(function (b) { rows.push(X({ title: nmB[b.id] || b.id, sub: 'العمال · تحت صفك ' + b.manualLast + (b.dropped ? ' · ' + b.dropped + ' موجودة عندك يدويًا فلا تُكرَّر' : '') + (b.hadApp ? ' · يُعاد كتابة ' + b.hadApp + ' صف للتطبيق' : ''), tag: String(b.want), tagTone: 'ok' })); });
     if (pv.missing && pv.missing.length) rows.push(X({ title: 'عمال بلا عمود في تبويبك', sub: 'العمال · ' + pv.missing.join('، '), tag: String(pv.missing.length), tagTone: 'warn' }));
@@ -2623,11 +2623,11 @@ function saKick() {
 }
 function saRows() {
   var rows = [], pv = SA_PV;
-  if (saOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'ok', title: 'المخزن', sub: (SA_CHK ? (SA_CHK.bad.length ? 'مخالفات: ' + SA_CHK.bad.length : 'الأرصدة مطابقة') : 'لم يُفحص'), tag: SA_ERR ? 'خطأ' : SA_BUSY ? '…' : 'يعمل', tagTone: SA_ERR ? 'bad' : 'ok' }));
+  if (saOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'info', title: 'المخزن', sub: (SA_CHK ? (SA_CHK.bad.length ? 'مخالفات: ' + SA_CHK.bad.length : 'الأرصدة مطابقة') : 'لم يُفحص'), tag: SA_ERR ? 'خطأ' : SA_BUSY ? '…' : 'يعمل', tagTone: SA_ERR ? 'bad' : 'ok' }));
   if (SA_ERR) rows.push(X({ title: 'خطأ المخزن', sub: 'المخزن · ' + SA_ERR }));
   if (SA_CHK) { SA_CHK.bad.slice(0, 5).forEach(function (b) { rows.push(X({ title: b.n, sub: 'المخزن · الرصيد في الشيت يخالف التطبيق', end: b.sheet + ' ≠ ' + b.app, endTone: 'bad' })); }); if (SA_CHK.bad.length > 5) rows.push(X({ more: true, title: 'و ' + (SA_CHK.bad.length - 5) + ' أخرى مخالفة' })); if (SA_CHK.missing.length) rows.push(X({ title: 'أصناف بلا صف في تبويبك', sub: 'المخزن · ' + SA_CHK.missing.join('، '), tag: String(SA_CHK.missing.length), tagTone: 'warn' })); }
   if (pv) {
-    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'المخزن · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'bad' }));
+    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'المخزن · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'info' }));
     var nmB = { use: 'الاستهلاك اليومي', 'in': 'الوارد للمخزن' };
     (pv.blocks || []).forEach(function (b) { rows.push(X({ title: nmB[b.id] || b.id, sub: 'المخزن · تحت صفك ' + b.manualLast + (b.dropped ? ' · ' + b.dropped + ' موجودة عندك يدويًا فلا تُكرَّر' : '') + (b.hadApp ? ' · يُعاد كتابة ' + b.hadApp + ' صف للتطبيق' : ''), tag: String(b.want), tagTone: 'ok' })); });
     if (pv.added && pv.added.length) rows.push(X({ title: 'أصناف تُضاف لقائمة المخزون عندك', sub: 'المخزن · ' + pv.added.join('، '), tag: String(pv.added.length), tagTone: 'ok' }));
@@ -2694,11 +2694,11 @@ function eaKick() {
 }
 function eaRows() {
   var rows = [], pv = EA_PV;
-  if (eaOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'ok', title: 'طبخ خارجي', sub: (EA_CHK ? (EA_CHK.bad.length ? 'مخالفات: ' + EA_CHK.bad.length : 'التكاليف مطابقة') : 'لم يُفحص'), tag: EA_ERR ? 'خطأ' : EA_BUSY ? '…' : 'يعمل', tagTone: EA_ERR ? 'bad' : 'ok' }));
+  if (eaOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'info', title: 'طبخ خارجي', sub: (EA_CHK ? (EA_CHK.bad.length ? 'مخالفات: ' + EA_CHK.bad.length : 'التكاليف مطابقة') : 'لم يُفحص'), tag: EA_ERR ? 'خطأ' : EA_BUSY ? '…' : 'يعمل', tagTone: EA_ERR ? 'bad' : 'ok' }));
   if (EA_ERR) rows.push(X({ title: 'خطأ الطبخ الخارجي', sub: 'طبخ خارجي · ' + EA_ERR }));
   if (EA_CHK) { EA_CHK.bad.slice(0, 5).forEach(function (b) { rows.push(X({ title: b.n, sub: 'طبخ خارجي · ' + (b.why || 'التكلفة في الشيت تخالف التطبيق'), end: b.sheet + ' ≠ ' + b.app, endTone: 'bad' })); }); if (EA_CHK.bad.length > 5) rows.push(X({ more: true, title: 'و ' + (EA_CHK.bad.length - 5) + ' أخرى مخالفة' })); }
   if (pv) {
-    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'طبخ خارجي · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'bad' }));
+    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'طبخ خارجي · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'info' }));
     (pv.blocks || []).forEach(function (b) { rows.push(X({ title: 'الطبخات (صفوف المواد)', sub: 'طبخ خارجي · تحت صفك ' + b.manualLast + (b.dropped ? ' · ' + b.dropped + ' صفًا موجودة عندك يدويًا فلا تُكرَّر' : '') + (b.hadApp ? ' · يُعاد كتابة ' + b.hadApp + ' صف للتطبيق' : ''), tag: String(b.want), tagTone: 'ok' })); });
     if (pv.filledP && pv.filledP.length) rows.push(X({ title: 'أسعار تُكمَل في قائمتك (كانت فارغة)', sub: 'طبخ خارجي · ' + pv.filledP.join('، '), tag: String(pv.filledP.length), tagTone: 'ok' }));
     if (pv.addedP && pv.addedP.length) rows.push(X({ title: 'أصناف تُضاف لقائمة الأسعار عندك', sub: 'طبخ خارجي · ' + pv.addedP.join('، '), tag: String(pv.addedP.length), tagTone: 'ok' }));
@@ -2764,11 +2764,11 @@ function wfKick() {
 }
 function wfRows() {
   var rows = [], pv = WF_PV;
-  if (wfOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'ok', title: 'WFP', sub: (WF_CHK ? (WF_CHK.bad.length ? 'مخالفات: ' + WF_CHK.bad.length : 'الأرصدة مطابقة') : 'لم يُفحص'), tag: WF_ERR ? 'خطأ' : WF_BUSY ? '…' : 'يعمل', tagTone: WF_ERR ? 'bad' : 'ok' }));
+  if (wfOn()) rows.push(X({ sect: true, icon: 'i-doc', icTone: 'info', title: 'WFP', sub: (WF_CHK ? (WF_CHK.bad.length ? 'مخالفات: ' + WF_CHK.bad.length : 'الأرصدة مطابقة') : 'لم يُفحص'), tag: WF_ERR ? 'خطأ' : WF_BUSY ? '…' : 'يعمل', tagTone: WF_ERR ? 'bad' : 'ok' }));
   if (WF_ERR) rows.push(X({ title: 'خطأ WFP', sub: 'WFP · ' + WF_ERR }));
   if (WF_CHK) { WF_CHK.bad.slice(0, 5).forEach(function (b) { rows.push(X({ title: b.n, sub: 'WFP · الرصيد في الشيت يخالف التطبيق', end: b.sheet + ' ≠ ' + b.app, endTone: 'bad' })); }); if (WF_CHK.bad.length > 5) rows.push(X({ more: true, title: 'و ' + (WF_CHK.bad.length - 5) + ' أخرى مخالفة' })); if (WF_CHK.missing.length) rows.push(X({ title: 'أصناف بلا صف في تبويبك', sub: 'WFP · ' + WF_CHK.missing.join('، '), tag: String(WF_CHK.missing.length), tagTone: 'warn' })); }
   if (pv) {
-    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'WFP · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'bad' }));
+    if (!pv.ok) rows.push(X({ title: 'لا كتابة', sub: 'WFP · ' + pv.err || 'رفضت البوابة', tag: 'خطأ', tagTone: 'info' }));
     var nmB = { use: 'الاستهلاك اليومي', 'in': 'الوارد للمخزن' };
     (pv.blocks || []).forEach(function (b) { rows.push(X({ title: nmB[b.id] || b.id, sub: 'WFP · تحت صفك ' + b.manualLast + (b.dropped ? ' · ' + b.dropped + ' موجودة عندك يدويًا فلا تُكرَّر' : '') + (b.hadApp ? ' · يُعاد كتابة ' + b.hadApp + ' صف للتطبيق' : ''), tag: String(b.want), tagTone: 'ok' })); });
     if (pv.added && pv.added.length) rows.push(X({ title: 'أصناف تُضاف لقائمة المخزون عندك', sub: 'WFP · ' + pv.added.join('، '), tag: String(pv.added.length), tagTone: 'ok' }));
@@ -2856,7 +2856,7 @@ function initSheet(sh) {
       newest(ni.pay).forEach(function (c) { rows.push(phRow({ title: 'دفعة' + (c.note ? ': ' + c.note : ''), sub: c.date ? dlabel(c.date) : '', tag: '− ' + money(c.amt), tagTone: 'ok', chev: true, go: function () { iniPayOpen(ni, c); } }, c, 'دفعة من ' + ni.name)); });
       rows.push(X({ total: true, title: 'المتبقي', tag: money(na.due), tagTone: na.due > 0 ? 'warn' : 'ok' }));
       if (na.bs.length) rows.push(X({ hdr: true, chev: true, colw: 70, title: 'الطبخة', end: 'التكلفة ₪', end2: 'المتفق ₪' }));
-      newest(na.bs).forEach(function (b) { rows.push(X({ icon: 'i-pot', icTone: 'warn', title: batchName(b), sub: dlabel(b.date) + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور'), end: batchCols(b).end, end2: batchCols(b).end2, emph: batchCols(b).emph, colw: 70, chev: true, go: function () { openSh({ t: 'bview', id: b.id }); }, lp: function () { batchQa(b); } })); });
+      newest(na.bs).forEach(function (b) { rows.push(X({ icon: 'i-pot', icTone: 'info', title: batchName(b), sub: dlabel(b.date) + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور'), end: batchCols(b).end, end2: batchCols(b).end2, emph: batchCols(b).emph, colw: 70, chev: true, go: function () { openSh({ t: 'bview', id: b.id }); }, lp: function () { batchQa(b); } })); });
       return { acts: [X({ title: 'كشف الحساب', icon: 'i-doc', go: function () { openSh({ t: 'stmt', id: ni.id }, { m: '' }); } }), X({ title: 'إضافة مبلغ', icon: 'i-plus', go: function () { openSh({ t: 'iniChg', id: ni.id }, { amt: '', note: '', kind: '' }); } })], title: ni.name, sub: ni.occ || (ni.init ? 'مبادرة' : 'مؤسسة'), rows: rows,
         ft: { label: 'تسجيل دفعة', ok: true, go: function () { openSh({ t: 'iniPay', id: ni.id }, { fund: defFund(), amt: '', note: '', rate: '' }); } },
         ft2: { label: 'طبخة جديدة', go: function () { startIniBatch(ni.id); } } };
@@ -2959,7 +2959,7 @@ function dValue(d) { return d.lines.reduce(function (a, l) { return a + (l.price
 function dLineRow(d, l) {
   var it = l.item ? item(l.item) : null, bad = l.flag || !it || !(l.qty > 0);
   return X({ title: it ? it.name : (l.ocr ? (l.ocr.code ? 'كود ' + l.ocr.code : l.ocr.name || 'سطر من الصورة') : l.raw), sub: (it && norm(it.name) !== norm(l.raw) ? (l.ocr ? 'من الصورة: ' : 'من النص: ') + l.raw : (!it && l.ocr ? l.ocr.packs + ' عبوة · ' + fmt(l.ocr.w) + ' كغ' : '')) + (l.price > 0 && !E.isFree(led(d.led)) ? (it && norm(it.name) !== norm(l.raw) ? ' · ' : '') + 'سعر ' + fmt(l.price) : ''),
-    tag: bad ? (DFLAG[l.flag] || 'راجع') : 'جاهز', tagTone: bad ? 'warn' : 'ok', end: l.qty > 0 ? fmt(l.qty) : '', endSub: it ? it.unit : '', chev: true,
+    tag: bad ? (DFLAG[l.flag] || 'راجع') : 'جاهز', tagTone: bad ? 'info' : 'mute', end: l.qty > 0 ? fmt(l.qty) : '', endSub: it ? it.unit : '', chev: true,
     go: function () { openDLine(d, l); }, lp: function () { dLineQa(d, l); } });
 }
 function openDLine(d, l) {
@@ -2984,7 +2984,7 @@ function pgDraft() {
   ] }));
   bl.push(B('rows', { title: 'الأسطر', act: 'سطر', actGo: function () { openSh({ t: 'dpick', did: d.id, lid: '' }); }, items: spiceLast(d.lines).map(function (l) { return dLineRow(d, l); }), empty: 'لا أسطر: أضف سطرًا' }));
   bl.push(B('rows', { items: [
-    X({ icon: 'i-box', icTone: 'ok', title: 'سيُسجَّل في ' + (L ? L.name : '—'), sub: 'بتاريخ ' + dlabel(d.date), tag: 'تعديل', tagTone: 'info', chev: true, go: function () { openSh({ t: 'dmeta', did: d.id }, { led: d.led, day: '', dtxt: d.date, hold: d.hold ? '1' : '0' }); } })
+    X({ icon: 'i-box', icTone: 'info', title: 'سيُسجَّل في ' + (L ? L.name : '—'), sub: 'بتاريخ ' + dlabel(d.date), tag: 'تعديل', tagTone: 'info', chev: true, go: function () { openSh({ t: 'dmeta', did: d.id }, { led: d.led, day: '', dtxt: d.date, hold: d.hold ? '1' : '0' }); } })
   ] }));
   if (d.hold) bl.push(B('note', { tone: 'info', icon: 'i-truck', text: 'لم يصل بعد: لا يدخل المخزن ولا يُحسب في أي تقرير حتى تضغط «وصل الآن» من «توريد قادم».' }));
   else if (d.date > today()) bl.push(B('note', { tone: 'info', icon: 'i-truck', text: 'توريد قادم: لا يدخل المخزن قبل ' + dlabel(d.date) + '، ويُسجَّل تلقائيًا في ذلك اليوم. تقدر تعدّل تاريخه متى شئت قبل ذلك.' }));
@@ -3064,7 +3064,7 @@ function orderSheet(sh) {
       }
       var q = it ? r3(num('qty') * unitF(it, fv('unitMode'))) : 0;
       R = { title: it ? it.name : 'اختر الصنف', sub: (l.ocr ? 'من الصورة: ' : 'من النص: ') + l.raw,
-        rows: [X({ icon: 'i-box', icTone: it ? 'ok' : 'warn', title: it ? 'الصنف: ' + it.name : 'لم يُعرف الصنف', sub: 'اضغط لاختيار صنف آخر', tag: it ? '' : 'اختر', tagTone: 'warn', chev: true, go: function () { openSh({ t: 'dpick', did: d.id, lid: l.id }); } })],
+        rows: [X({ icon: 'i-box', icTone: 'info', title: it ? 'الصنف: ' + it.name : 'لم يُعرف الصنف', sub: 'اضغط لاختيار صنف آخر', tag: it ? '' : 'اختر', tagTone: 'warn', chev: true, go: function () { openSh({ t: 'dpick', did: d.id, lid: l.id }); } })],
         fields: fl, note: it && q > 0 ? { text: 'سيُسجَّل استلام ' + fmt(q) + ' ' + it.unit + '.', tone: 'info' } : null,
         ft: { label: 'حفظ السطر', ok: !!it && q > 0, go: function () { doSaveDLine(d, l, it); } }, ft2: { label: 'حذف السطر', go: function () { dDelLine(d, l); } } };
       break;
@@ -3481,7 +3481,7 @@ function pgPeople() {
   var bl = [];
   bl.push(B('rows', { title: 'من يستخدم التطبيق', items: people().map(function (p) {
     var pr = preset(p.preset) || { name: '', desc: '' };
-    return X({ icon: 'i-users', icTone: p.preset === 'exec' ? 'ok' : 'mute', title: p.name, sub: pr.desc + (p.worker ? ' · وله صفحته كعامل' : '') + (p.rep ? ' · يستلم التقارير' : ''), tag: pr.name, tagTone: 'mute', chev: true,
+    return X({ icon: 'i-users', icTone: p.preset === 'exec' ? 'info' : 'mute', title: p.name, sub: pr.desc + (p.worker ? ' · وله صفحته كعامل' : '') + (p.rep ? ' · يستلم التقارير' : ''), tag: pr.name, tagTone: 'mute', chev: true,
       go: function () { openSh({ t: 'person', id: p.id }, { preset: p.preset, rep: p.rep ? 'yes' : 'no', wk: p.worker || '' }); }, lp: function () { personQa(p); } });
   }), act: 'شخص', actGo: function () { openSh({ t: 'addPerson' }, { name: '', preset: 'manager', phone: '', rep: 'no', wk: '' }); } }));
   bl.push(B('rows', { title: 'العمال', items: [X({ icon: 'i-wallet', icTone: 'mute', title: pl(activeW().length, 'عامل واحد', 'عاملان', 'عمال'), sub: 'يرى كل عامل أيام دوامه ورصيده وآخر دفعة فقط، والعطلة تظهر له «عطلة»' })] }));
@@ -3528,7 +3528,7 @@ function stD(x) { return /^\d{4}-\d\d-\d\d$/.test(x || '') ? dlong(x) : (x || ''
 function stintRows(e, prior) { // فترات العمل: من... إلى... مع السبب
   return (e.stints || []).map(function (t) {
     var done = !!t.to;
-    return X({ icon: 'i-calendar', icTone: done ? 'mute' : 'ok', title: done ? stD(t.from) + ' ← ' + stD(t.to) : 'منذ ' + stD(t.from), sub: t.why || (prior ? 'فترة سابقة' : done ? '' : 'فترة حالية'), tag: prior ? 'سابقة' : done ? '' : 'حالية', tagTone: prior ? 'mute' : 'ok' });
+    return X({ icon: 'i-calendar', icTone: done ? 'mute' : 'info', title: done ? stD(t.from) + ' ← ' + stD(t.to) : 'منذ ' + stD(t.from), sub: t.why || (prior ? 'فترة سابقة' : done ? '' : 'فترة حالية'), tag: prior ? 'سابقة' : done ? '' : 'حالية', tagTone: prior ? 'mute' : 'ok' });
   });
 }
 function doArchive(k, id, why) {
@@ -3552,7 +3552,7 @@ function pgAdmin() {
   bl.push(B('kpi', { items: [X({ label: 'مؤرشف', value: arch.length, sub: 'مخفي من القوائم' }), X({ label: 'سجل التعديلات', value: (S.audit || []).length, sub: 'عملية مسجّلة' }), X({ label: 'اليوم', value: di.closed ? 'مغلق' : di.holiday ? 'عطلة' : 'مفتوح', sub: dlong(today()) })] }));
   bl.push(B('rows', { title: 'إنهاء التعامل مع', items: Object.keys(AK).map(function (k) { var n = archList(k).length; return X({ icon: AK[k][2], icTone: 'mute', title: AK[k][0], sub: pl(n, 'عنصر واحد فعّال', 'عنصران فعّالان', 'عناصر فعّالة'), chev: true, go: function () { openSh({ t: 'arch', k: k }); } }); }) }));
   bl.push(B('rows', { title: 'المؤرشفون', items: arch.map(function (a) { return X({ icon: AK[a.k][2], icTone: 'mute', title: a.e.name, sub: (a.k === 'inst' ? 'طبخ خارجي' : AK[a.k][0].replace(/^ال/, '')) + ' · ' + (a.e.archWhy || 'انتهى التعامل'), tag: 'استعادة', tagTone: 'info', chev: true, go: function () { openSh({ t: 'unarch', k: a.k, id: a.e.id }, { wage: a.k === 'worker' ? String(a.e.daily || '') : '' }); } }); }), empty: 'لا مؤرشفين: كل شيء فعّال' }));
-  bl.push(B('rows', { title: 'أدوات الإدارة', items: [X({ icon: 'i-clock', icTone: 'warn', title: 'إعادة فتح يوم مغلق', sub: di.closed ? 'أُرسلت النسخة ' + (di.rv || 1) + '، وتحتاج سببًا يُسجَّل' : di.reopened ? 'اليوم مفتوح للتصحيح' : 'اليوم غير مغلق الآن', chev: true, go: function () { openSh({ t: 'reopen' }, { why: '' }); } }), X({ icon: 'i-copy', icTone: 'mute', title: 'دمج الأسماء المكررة', sub: 'متاح في شاشة الإدارة على الحاسوب', tag: 'حاسوب', tagTone: 'mute' })] }));
+  bl.push(B('rows', { title: 'أدوات الإدارة', items: [X({ icon: 'i-clock', icTone: 'info', title: 'إعادة فتح يوم مغلق', sub: di.closed ? 'أُرسلت النسخة ' + (di.rv || 1) + '، وتحتاج سببًا يُسجَّل' : di.reopened ? 'اليوم مفتوح للتصحيح' : 'اليوم غير مغلق الآن', chev: true, go: function () { openSh({ t: 'reopen' }, { why: '' }); } }), X({ icon: 'i-copy', icTone: 'mute', title: 'دمج الأسماء المكررة', sub: 'متاح في شاشة الإدارة على الحاسوب', tag: 'حاسوب', tagTone: 'mute' })] }));
   bl.push(B('rows', { title: 'سجل التعديلات', items: (S.audit || []).slice(0, 8).map(function (e) { return X({ title: e.what, sub: dlabel(e.date) }); }), empty: 'لا تعديلات مسجّلة' }));
   return bl;
 }
@@ -4768,7 +4768,7 @@ function wlEnt(e, w, last, hasHead) {
 }
 function wlRow(e, w, past) {
   var lab = wLabel(e), isV = e.kind === 'viol', v = !!e.void, nt = e.note || '', sub = nt;
-  var o = isV ? { icon: 'i-alert', icTone: 'bad', title: 'مخالفة', sub: sub, tag: v ? 'ملغاة' : e.amt ? 'خصم ' + money(e.amt) : 'تنبيه', tagTone: v ? 'mute' : e.amt ? 'bad' : 'warn' }
+  var o = isV ? { icon: 'i-alert', icTone: 'info', title: 'مخالفة', sub: sub, tag: v ? 'ملغاة' : e.amt ? 'خصم ' + money(e.amt) : 'تنبيه', tagTone: v ? 'mute' : e.amt ? 'bad' : 'info' }
     : { title: lab, sub: sub, end: v || !e.amt ? '' : sg(e.kind === 'add' ? 'in' : 'out', money(e.amt)), tag: v ? 'ملغاة' : '', tagTone: 'mute', endTone: v ? undefined : e.kind === 'add' && wTone(e) === 'ok' ? 'ok' : wTone(e) === 'bad' ? 'bad' : undefined };
   if (v && !e.edTo) { o.dim = true; o.undo = function () { wlRestore(e); }; }
   if (!wlLocked(e)) { o.chev = true; o.go = function () { openSh({ t: 'wlv', id: e.id }); }; o.lp = function () { wlQa(e); }; }
@@ -6176,7 +6176,7 @@ function smsxSheet(sh) {
 function batchRow(b, nd) {
   var i = inst(b.inst), n = b.lines ? b.lines.length : 0;
   return X({
-    icon: b.void ? 'i-x' : 'i-pot', icTone: b.void ? 'bad' : KT[b.kind], rbg: b.void ? '#F6F1F0' : undefined, title: batchName(b),
+    icon: b.void ? 'i-x' : 'i-pot', icTone: b.void ? 'mute' : KT[b.kind], rbg: b.void ? '#F6F1F0' : undefined, title: batchName(b),
     sub: (nd && b.date === today() ? '' : dlabel(b.date) + ' · ') + KN[b.kind] + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور') + (b.potNote ? ' (' + b.potNote + ')' : '') + (i ? ' · ' + i.name : '') + (b.portions ? ' · ' + b.portions + ' وجبة' : ''),
     tag: b.void ? 'ملغاة' : b.done === false ? 'تنتظر تأكيد' : b.edits ? 'عُدّلت' : '', tagTone: b.void ? 'bad' : b.done === false ? 'warn' : 'info', end: b.void ? '' : batchCostTxt(b), chev: true,
     go: function () { openSh({ t: 'bview', id: b.id }); },
@@ -6293,7 +6293,7 @@ function pgToday() {
   var cs = calToday();
   var shN = padShopOpen().filter(function (x) { return !x.done; }).length;
   if (shN && !cs.n) att.push({ rank: 0.7, row: X({ icon: 'i-pencil', icTone: 'info', title: 'المفكرة: ' + pl(shN, 'صنف واحد للشراء', 'صنفان للشراء', 'أصناف للشراء'), chev: true, go: function () { open('pad'); } }) });
-  if (cs.n) att.push({ rank: 0.8, row: X({ icon: 'i-calendar', icTone: cs.late ? 'bad' : 'info', title: 'المواعيد: ' + (cs.today ? cs.today + ' اليوم' : '') + (cs.today && cs.late ? ' · ' : '') + (cs.late ? cs.late + ' متأخر' : ''), sub: cs.titles, tag: cs.late ? 'متأخر' : 'اليوم', tagTone: cs.late ? 'bad' : 'info', chev: true, go: function () { open('pad'); } }) });
+  if (cs.n) att.push({ rank: 0.8, row: X({ icon: 'i-calendar', icTone: 'info', title: 'المواعيد: ' + (cs.today ? cs.today + ' اليوم' : '') + (cs.today && cs.late ? ' · ' : '') + (cs.late ? cs.late + ' متأخر' : ''), sub: cs.titles, tag: cs.late ? 'متأخر' : 'اليوم', tagTone: cs.late ? 'bad' : 'info', chev: true, go: function () { open('pad'); } }) });
   unconfAll().forEach(function (b) { att.push({ kd: b.kind, rank: 1.2, row: X({ icon: 'i-pot', icTone: 'warn', title: batchName(b), sub: 'كمياتها الفعلية لم تُؤكَّد · ' + dlabel(b.date), tag: 'تنتظر تأكيد', tagTone: 'warn', chev: true, go: function () { openSh({ t: 'bview', id: b.id }); }, lp: function () { batchQa(b); } }) }); });
   var dfx = dayFacts(); if (new Date().getHours() >= 17 && dfx.any && !dfx.closed) att.push({ rank: 1.5, row: X({ icon: 'i-doc', icTone: 'info', title: 'ملخص اليوم جاهز', sub: 'انسخه أو أرسله قبل إغلاق اليوم', chev: true, go: function () { openSh({ t: 'dsum' }); } }) });
   /* لمرة واحدة: حضور السبت 2026-11-07 كان داخل الرصيد المرحّل من الشيت؛ يختفي بعد النقل أو بعد 15 نوفمبر */
@@ -6663,12 +6663,12 @@ function pgDevice() {
   return [B('rows', { title: 'الإدارة', items: [
     X({ icon: 'i-shield', icTone: 'ok', title: 'الأشخاص والصلاحيات', sub: pl(people().length, 'شخص واحد', 'شخصان', 'أشخاص') + ' · ' + people().slice(0, 3).map(function (x) { return x.name; }).join('، '), chev: true, go: function () { open('people'); } }),
     X({ icon: 'i-sliders', icTone: 'warn', title: 'القوائم والحقول', sub: 'الجهات الخارجية والمخازن والحالات والوحدات', chev: true, go: function () { open('lists'); } }),
-    X({ icon: 'i-lock', icTone: 'bad', title: 'الأرشيف', sub: 'إنهاء التعامل، استعادة، سجل التعديلات', chev: true, go: function () { open('admin'); } }),
+    X({ icon: 'i-lock', icTone: 'mute', title: 'الأرشيف', sub: 'إنهاء التعامل، استعادة، سجل التعديلات', chev: true, go: function () { open('admin'); } }),
   ] }), B('rows', { title: 'متقدمة', items: [
     X({ icon: 'i-box', icTone: 'warn', title: 'الأرصدة الافتتاحية', sub: S.settings.openingDone ? 'اعتُمدت' : 'لم تُعتمد بعد', tag: S.settings.openingDone ? '' : 'مطلوب', tagTone: 'warn', chev: true, go: function () { open('opening'); } }),
     X({ icon: 'i-doc', icTone: 'mute', title: 'استعادة نسخة احتياطية', sub: 'من ملف', chev: true, go: function () { openSh({ t: 'restore' }); } }),
     X({ icon: 'i-clock', icTone: 'info', title: 'العودة إلى يوم سابق', sub: bkSub(), chev: true, go: function () { openSh({ t: 'snaps' }); } }),
-    X({ icon: 'i-alert', icTone: ERRS.length ? 'bad' : 'mute', title: 'سجل الأخطاء', sub: ERRS.length ? pl(ERRS.length, 'خطأ واحد', '2 خطأ', 'أخطاء') + ' مسجّلة' : 'لا أخطاء مسجّلة', tag: ERRS.length ? String(ERRS.length) : '', tagTone: 'bad', chev: true, go: function () { openSh({ t: 'errlog' }); } }),
+    X({ icon: 'i-alert', icTone: ERRS.length ? 'info' : 'mute', title: 'سجل الأخطاء', sub: ERRS.length ? pl(ERRS.length, 'خطأ واحد', '2 خطأ', 'أخطاء') + ' مسجّلة' : 'لا أخطاء مسجّلة', tag: ERRS.length ? String(ERRS.length) : '', tagTone: 'bad', chev: true, go: function () { openSh({ t: 'errlog' }); } }),
     X({ icon: 'i-clock', icTone: 'mute', title: 'تنبيه الثامنة صباحًا', sub: lsj('ahd_daily', false) ? 'مفعّل ويُعاد ضبطه عند كل فتح' : '', tag: lsj('ahd_daily', false) ? 'مفعّل' : 'متوقف', tagTone: lsj('ahd_daily', false) ? 'ok' : 'warn', chev: true, go: function () { openSh({ t: 'daily' }); } })
   ] })];
 }
@@ -8077,9 +8077,9 @@ function syncStart() {
   document.addEventListener('visibilitychange', function () { if (!document.hidden) syncNow(false); });
   setInterval(function () { if (!document.hidden) syncNow(false); }, 60000);
 }
-function syncTag() { var s = syncSess(); return !s ? { t: 'غير مفعّل', tone: 'mute' } : S.settings.syncConflict ? { t: 'تعارض', tone: 'bad' } : { t: 'مفعّل', tone: 'ok' }; }
+function syncTag() { var s = syncSess(); return !s ? { t: 'غير مفعّل', tone: 'mute' } : S.settings.syncConflict ? { t: 'تعارض', tone: 'info' } : { t: 'مفعّل', tone: 'info' }; }
 function syncSub() { var s = syncSess(); if (!s) return ''; return s.email + (S.settings.syncAt ? ' · آخر مزامنة ' + atLabel(S.settings.syncAt) : '') + (SYNCMSG ? ' · ' + SYNCMSG : ''); }
-function syncAttn(att) { if (syncSess() && S.settings.syncConflict) att.push({ rank: 0.1, row: X({ icon: 'i-clock', icTone: 'bad', title: 'تعارض في المزامنة', sub: 'عدّلتَ هنا وعلى جهاز آخر: اختر أي نسخة تُعتمد', tag: 'اختر', tagTone: 'bad', chev: true, go: function () { openSh({ t: 'syncc' }); } }) }); }
+function syncAttn(att) { if (syncSess() && S.settings.syncConflict) att.push({ rank: 0.1, row: X({ icon: 'i-clock', icTone: 'info', title: 'تعارض في المزامنة', sub: 'عدّلتَ هنا وعلى جهاز آخر: اختر أي نسخة تُعتمد', tag: 'اختر', tagTone: 'bad', chev: true, go: function () { openSh({ t: 'syncc' }); } }) }); }
 function doSyncLogin() {
   var em = fv('email').trim(), pw = fv('pw'); if (!em || !pw) { say('اكتب البريد وكلمة السر'); return; }
   say('جارٍ الدخول…'); syncLogin(em, pw).then(function () { A.form.pw = ''; shut(); syncStart(); return syncNow(true); }).catch(function (er) { say((er && er.message) || 'فشل الدخول'); });
@@ -8104,14 +8104,14 @@ function syncSheet(sh) {
         ft: { label: 'دخول', ok: !!(fv('email').trim() && fv('pw')), go: doSyncLogin } };
     }
     return { title: 'الحساب والمزامنة', sub: s.email,
-      rows: [X({ icon: 'i-check', icTone: S.settings.syncConflict ? 'bad' : 'ok', title: S.settings.syncConflict ? 'تعارض بانتظار قرارك' : SYNCMSG || 'متزامن', sub: (S.settings.syncAt ? 'آخر مزامنة ' + new Date(S.settings.syncAt).toLocaleString('ar') : 'لم تتم بعد') + ' · مراجعة ' + (S.settings.syncRev || 0) }),
-        S.settings.syncConflict ? X({ icon: 'i-clock', icTone: 'bad', title: 'حل التعارض بنفسك', sub: 'اختر نسخة هذا الجهاز أو نسخة الخادم', tag: 'اختر', tagTone: 'bad', chev: true, go: function () { openSh({ t: 'syncc' }); } }) : null,
+      rows: [X({ icon: 'i-check', icTone: 'info', title: S.settings.syncConflict ? 'تعارض بانتظار قرارك' : SYNCMSG || 'متزامن', sub: (S.settings.syncAt ? 'آخر مزامنة ' + new Date(S.settings.syncAt).toLocaleString('ar') : 'لم تتم بعد') + ' · مراجعة ' + (S.settings.syncRev || 0) }),
+        S.settings.syncConflict ? X({ icon: 'i-clock', icTone: 'info', title: 'حل التعارض بنفسك', sub: 'اختر نسخة هذا الجهاز أو نسخة الخادم', tag: 'اختر', tagTone: 'bad', chev: true, go: function () { openSh({ t: 'syncc' }); } }) : null,
         X({ title: 'ما يُزامَن', sub: 'كل بيانات التطبيق. الصور تبقى على الجهاز الذي التُقطت عليه' })].filter(Boolean),
       ft: { label: 'مزامنة الآن', ok: true, go: function () { syncNow(true); } }, ft2: { label: 'تسجيل الخروج', go: doSyncOut } };
   }
   if (sh.t === 'syncc') {
     return { title: 'تعارض في المزامنة', sub: 'عدّلتَ هنا وعلى جهاز آخر',
-      rows: [X({ icon: 'i-clock', icTone: 'bad', title: 'اختر النسخة التي تُعتمد', sub: 'الأخرى تُحفظ لقطة قبل أن تُستبدل، فلا يضيع شيء' })],
+      rows: [X({ icon: 'i-clock', icTone: 'info', title: 'اختر النسخة التي تُعتمد', sub: 'الأخرى تُحفظ لقطة قبل أن تُستبدل، فلا يضيع شيء' })],
       ft: { label: 'اعتماد نسخة هذا الجهاز', ok: true, go: function () { doSyncChoose(true); } }, ft2: { label: 'اعتماد نسخة الخادم', go: function () { doSyncChoose(false); } } };
   }
   return null;
