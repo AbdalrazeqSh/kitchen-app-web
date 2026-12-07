@@ -180,8 +180,8 @@
   function wSum(s, w, kinds) { var t = 0; (s.wl || []).forEach(function (e) { if (!e.void && e.w === w && kinds.indexOf(e.kind) >= 0) t += e.amt; }); return r2(t); }
   function wBalance(s, w) { return r2(wSum(s, w, ['open']) + wDue(s, w) + wSum(s, w, ['add']) - wSum(s, w, ['deduct', 'viol']) - wSum(s, w, ['pay'])); }
   function wDay(s, date) { // ملخص يوم
-    var o = { present: 0, none: 0, total: 0, cost: 0 };
-    (s.workers || []).forEach(function (w) { if (w.arch) return; o.total++; var a = attOn(s, date, w.id); if (!a) { o.none++; return; } if (a.st !== 'a' && a.st !== 'h') o.present++; o.cost += attAmt(a); });
+    var o = { present: 0, none: 0, absent: 0, total: 0, cost: 0 };
+    (s.workers || []).forEach(function (w) { if (w.arch) return; o.total++; var a = attOn(s, date, w.id); if (!a) { o.none++; return; } if (a.st === 'a') o.absent++; if (a.st !== 'a' && a.st !== 'h') o.present++; o.cost += attAmt(a); });
     o.cost = r2(o.cost); return o;
   }
 
