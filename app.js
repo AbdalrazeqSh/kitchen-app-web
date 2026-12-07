@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.310';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.311';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2553,7 +2553,7 @@ try { setTimeout(function () { try { waKick(); } catch (e) {} }, 13000); } catch
    مخزن المطبخ وحده (لا مخازن متعددة في تبويبه)، من حدود العمل 2026-11-01. قبل أول كتابة: «فحص» (قراءة فقط) ثم اعتماد؛ وبعدها مطابقة الأرصدة (المالك 2026-11-18). */
 var SA_TAB = 'المخزن', SA_LED = 'kitchen', SA_PV = null, SA_BUSY = false, SA_ERR = '', SA_CHK = null, SA_T = null;
 /* اسم الوجبة لكل صف استهلاك (الطبخة أو سبب الصرف/الجرد): عمود «الوجبة» بجوار «المتبقي» في الجدول (المالك 2026-11-19: «مش لازم نكتب اسم الطبخة؟ في كل مخزن») */
-function mealLabel(m) { if (m.kind === 'batch') { var b = (S.batches || []).filter(function (x) { return x.id === m.ref; })[0]; return b ? batchName(b) : (m.note || ''); } return String(m.note || (m.kind === 'issue' ? 'صرف' : m.kind === 'adjust' ? 'تسوية' : '')).replace(/[\t\r\n]+/g, ' ').trim(); }
+function mealLabel(m) { if (m.kind === 'batch') { var b = (S.batches || []).filter(function (x) { return x.id === m.ref; })[0]; return b ? batchName(b) : (m.note || ''); } return String(m.note || (m.kind === 'issue' ? (isRet(m) ? 'إرجاع' : 'صرف') : m.kind === 'adjust' ? 'تسوية' : '')).replace(/[\t\r\n]+/g, ' ').trim(); }
 function saSpec(dry) {
   var from = typeof GW_FROM === 'string' ? GW_FROM : '2026-11-01', use = {}, inn = {};
   (S.moves || []).forEach(function (m) {
@@ -3723,10 +3723,14 @@ function dayCalc(kind) {
   var t = today(), tb = kind === 'noext' ? dayBatches('').filter(function (b) { return b.kind !== 'external'; }) : dayBatches(kind || ''), agg = {}, order = [], pots = 0;
   var ens = function (id) { if (!agg[id]) { agg[id] = { cook: 0, other: 0, kit: 0, ext: 0, mkt: 0, why: [] }; order.push(id); } return agg[id]; };
   tb.forEach(function (b) { pots = r2(pots + (b.pots || 0)); b.lines.forEach(function (l) { var a = ens(l.item); a.cook = r3(a.cook + l.qty); Object.keys(l.src || {}).forEach(function (lg) { if (lg === 'kitchen') a.kit = r3(a.kit + l.src[lg]); else { a.ext = r3(a.ext + l.src[lg]); if (lg === 'mkt') a.mkt = r3(a.mkt + l.src[lg]); } }); }); });
-  if (!kind || kind === 'noext') S.moves.forEach(function (m) {
-    if (m.kind !== 'issue' || m.date !== t || !(m.q < 0)) return;
-    var a = ens(m.item); a.other = r3(a.other - m.q); var w = (m.note || '').trim(); if (w && a.why.indexOf(w) < 0) a.why.push(w);
-  });
+  if (!kind || kind === 'noext') {
+    var iss = {}; /* الصرف صافي الإرجاع: إرجاع (حركة صرف موجبة) ينقص ما صُرف في اليوم */
+    S.moves.forEach(function (m) {
+      if (m.kind !== 'issue' || m.date !== t) return;
+      var k = iss[m.item] || (iss[m.item] = { n: 0, why: [] }); k.n = r3(k.n - m.q); var w = (m.note || '').trim(); if (m.q < 0 && w && k.why.indexOf(w) < 0) k.why.push(w);
+    });
+    Object.keys(iss).forEach(function (id) { if (iss[id].n > 0.0005) { var a = ens(id); a.other = r3(a.other + iss[id].n); iss[id].why.forEach(function (w) { if (a.why.indexOf(w) < 0) a.why.push(w); }); } });
+  }
   return { tb: tb, agg: agg, order: order, pots: pots };
 }
 function pc(t, o) {
@@ -6928,6 +6932,17 @@ function newId(prefix, list) { var n = list.length + 1, id; do { id = prefix + n
 /* ضغطة مطوّلة على صف: نافذة إجراءات سريعة (كلها تفتح نوافذ التطبيق المعتادة، ولا شيء يُنفَّذ مباشرة) */
 function qa(title, sub, acts) { openSh({ t: 'qa', title: title, sub: sub, acts: acts }); }
 function openItemEdit(it) { openSh({ t: 'itemEdit', id: it.id }, { name: it.name, unit: it.unit, unitNew: '', packType: it.pack ? it.pack.name : 'none', packNew: '', packN: it.pack ? String(it.pack.n) : '', cond: it.cond || 'جاف', condNew: '', grp: it.grp || '', alias: (it.alias || []).join('، '), sup: it.sup || '', price: String(it.price || '') }); }
+/* ضغطة حركة في سجل الصنف تفتح مصدرها: توريدة (سطرها)، طبخة (تعديلها)، صرف/إرجاع (نافذة الإرجاع) */
+function moveGo(m, it) {
+  if (m.kind === 'receive') {
+    var d = (S.drafts || []).filter(function (x) { return (x.done === 'approved') && supMoves(x).indexOf(m.id) >= 0; })[0]; if (!d) return null;
+    var l = d.lines.filter(function (z) { return supLineMove(d, z) === m; })[0]; if (!l) return function () { shut(); open('supply', { sid: d.id }); };
+    return function () { openSh({ t: 'supLine', sid: d.id, lid: l.id }, { unitMode: 'base', qty: String(l.qty) }); };
+  }
+  if (m.kind === 'batch') { var b = (S.batches || []).filter(function (x) { return x.id === m.ref; })[0]; if (!b) return null; return function () { shut(); if (isClosed()) { openSh({ t: 'locked', what: 'batch' }); return; } startEdit(b); }; }
+  if (m.kind === 'issue') return function () { if (m.q < 0 || isRet(m)) openSh({ t: 'return', item: it.id, led: m.led }, { led: m.led, qty: '', why: '' }); };
+  return null;
+}
 var KIND = { opening: 'رصيد افتتاحي', receive: 'استلام', batch: 'طبخة', adjust: 'جرد', hist: 'سجل قديم', issue: 'صرف', sale: 'تصريف', cover: 'تغطية (ملغاة)' };
 function dupOf(list, name) { return list.filter(function (x) { return norm(x.name) === norm(name); })[0]; }
 function dupMsg(x, what) { return !x ? '' : x.arch ? '«' + x.name + '» مؤرشف سابقًا.' : 'يوجد ' + what + ' «' + x.name + '» بنفس الاسم، اخترْه بدل التكرار.'; }
@@ -7067,6 +7082,16 @@ function shDesc() {
         ft: { label: 'تسجيل الصرف', ok: iq > 0 && iq <= iq0, go: function () { doIssue(it, il); } } };
       break;
     }
+    case 'return': {
+      var rl = fv('led') || A.led; it = item(sh.item);
+      var rq = num('qty'), rmax = Math.max(0, issuedNet(rl, it.id)), rq0 = E.balance(S, rl, it.id);
+      R = { title: 'إرجاع: ' + it.name, sub: 'المصروف سابقًا ' + fmt(rmax) + ' ' + it.unit + ' · الرصيد الآن ' + fmt(rq0) + ' ' + it.unit, fields: [
+          fText('qty', 'الكمية المرجعة (' + it.unit + ')', '0', 'decimal'),
+          fText('why', 'ملاحظة (اختياري)', 'مثال: زاد عن الحاجة')
+        ], note: { text: rq > rmax ? 'أكبر من صافي المصروف (' + fmt(rmax) + ' ' + it.unit + ')' : rq > 0 ? 'الرصيد بعد الإرجاع: ' + fmt(rq0 + rq) + ' ' + it.unit + '.' : '', tone: rq > rmax ? 'warn' : 'info' },
+        ft: { label: 'تسجيل الإرجاع', ok: rq > 0 && rq <= rmax, go: function () { doReturn(it, rl); } } };
+      break;
+    }
     case 'addItem': {
       nm = fv('name').trim(); dup = dupOf(S.items, nm);
       var dupA = !dup && nm ? S.items.filter(function (x) { return (x.alias || []).some(function (a) { return norm(a) === norm(nm); }); })[0] : null;
@@ -7085,7 +7110,7 @@ function shDesc() {
     }
     case 'item': {
       it = item(sh.id); l = A.led; q0 = E.balance(S, l, it.id); st = stStatus(q0, it.id);
-      var mv = S.moves.filter(function (m) { return m.led === l && m.item === it.id; }).sort(function (a, b) { return a.date === b.date ? b.ts - a.ts : (a.date < b.date ? 1 : -1); }).slice(0, 6);
+      var td0 = today(), mvAll = S.moves.filter(function (m) { return m.led === l && m.item === it.id; }).sort(function (a, b) { return a.date === b.date ? b.ts - a.ts : (a.date < b.date ? 1 : -1); }), mv = mvAll.slice(0, Math.max(8, mvAll.filter(function (m) { return m.date === td0; }).length));
       var ipk = packsOf(it), ptx = packTxt(it, q0), uu = usageOf(it.id);
       var info = [
         X({ title: 'الرصيد في ' + led(l).name, end: fmt(q0) + ' ' + it.unit, endSub: ptx, endTone: st.rank < 3 ? 'warn' : 'ok' })
@@ -7099,8 +7124,8 @@ function shDesc() {
       ];
       if ((it.alias || []).length) cfg.push(X({ title: 'أسماء أخرى', tag: it.alias.join('، '), tagTone: 'mute' }));
       R = { title: it.name, sub: 'آخر سعر ' + money(it.price || 0) + ' للـ' + it.unit + (st.rank < 3 ? ' · ' + st.t : ''),
-        rows: info.concat(mv.map(function (m) { return phRow({ title: (KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' ? ' · ' + m.note : ''), sub: dlabel(m.date), tag: (m.q > 0 ? 'دخل ' : 'خرج ') + fmt(Math.abs(m.q)) + ' ' + it.unit, tagTone: m.q > 0 ? 'ok' : 'bad' }, m, it.name + ' · ' + dlabel(m.date)); }), cfg), empty: '',
-        acts: [X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'adjust', item: it.id }, { led: l, how: 'amt', why: '', unitMode: 'base', qty: '', note: '', day: '0', dtxt: '' }); } }), X({ title: 'صرف', icon: 'i-box', go: function () { openSh({ t: 'issue', item: it.id }, { led: l, qty: '', why: '' }); } })],
+        rows: info.concat(mv.map(function (m) { var mgo = moveGo(m, it); return phRow({ title: (isRet(m) ? 'إرجاع' : KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' && !(isRet(m) && m.note === 'إرجاع') ? ' · ' + m.note : ''), sub: (m.date === td0 ? 'اليوم' : dlabel(m.date)), rbg: m.date === td0 ? '#EAF5EE' : undefined, tag: (m.q > 0 ? 'دخل ' : 'خرج ') + fmt(Math.abs(m.q)) + ' ' + it.unit, tagTone: m.q > 0 ? 'ok' : 'bad', go: mgo, chev: !!mgo }, m, it.name + ' · ' + dlabel(m.date)); }), cfg), empty: '',
+        acts: [X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'adjust', item: it.id }, { led: l, how: 'amt', why: '', unitMode: 'base', qty: '', note: '', day: '0', dtxt: '' }); } }), X({ title: 'صرف', icon: 'i-box', go: function () { openSh({ t: 'issue', item: it.id }, { led: l, qty: '', why: '' }); } }), X({ title: 'إرجاع', icon: 'i-plus', go: function () { openSh({ t: 'return', item: it.id, led: l }, { led: l, qty: '', why: '' }); } })],
         ft: { label: 'استلام ' + it.name, ok: true, go: function () { openSh({ t: 'recv', item: it.id }, { led: l, unitMode: 'base', qty: '', price: '' }); } },
         ft2: { label: 'تعديل البيانات', go: function () { openItemEdit(it); } } };
       break;
@@ -7553,6 +7578,13 @@ function doCount2(l, diffs) {
 function doIssue(it, l) {
   var q = num('qty'); E.addMove(S, { date: today(), led: l, item: it.id, q: -q, kind: 'issue', note: (fv('why') || '').trim() });
   shut(); mutated('سُجّل صرف ' + fmt(q) + ' ' + it.unit + ' من ' + it.name);
+}
+/* إرجاع: حركة صرف عكسية (موجبة) تعيد جزءًا مما صُرف؛ السجل لا يُمسّ ويُحسب الاستهلاك صافيًا */
+function isRet(m) { return m.kind === 'issue' && m.ref === 'ret'; }
+function issuedNet(l, id) { var t = 0; S.moves.forEach(function (m) { if (m.kind === 'issue' && m.led === l && m.item === id) t -= m.q; }); return r3(t); }
+function doReturn(it, l) {
+  var q = num('qty'); E.addMove(S, { date: today(), led: l, item: it.id, q: q, kind: 'issue', ref: 'ret', note: (fv('why') || '').trim() || 'إرجاع' });
+  shut(); mutated('سُجّل إرجاع ' + fmt(q) + ' ' + it.unit + ' إلى ' + it.name);
 }
 function doWage(wid) {
   var w = wk(wid), nw = num('wage'), from = fv('wfrom') || today(), n = 0, was = w.daily;
