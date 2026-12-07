@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.316';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.317';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7346,7 +7346,25 @@ function shDesc() {
           if (bl0.extra) { var o2 = Object.assign({}, cur.over); delete o2[bl0.id]; nd = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== bl0.id; }), over: o2 }); }
           else { var dl = Object.assign({}, cur.del); dl[bl0.id] = true; nd = Object.assign({}, cur, { del: dl }); }
           A.draft = nd; shut();
-        } } };
+        } },
+        ft3: { label: 'استبدال بصنف آخر', go: function () { openSh({ t: 'bswap', from: bl0.id }); } } };
+      break;
+    }
+    case 'bswap': {
+      /* استبدال صنف في الطبخة/الخطة بصنف آخر بالكمية نفسها: الأصلي يُزال والبديل يدخل إضافيًا */
+      var sw0 = dLines().filter(function (x) { return x.id === sh.from; })[0];
+      if (!sw0) { R = { title: 'استبدال', sub: '', rows: [] }; break; }
+      var swIn = {}; dLines().forEach(function (l) { swIn[l.id] = 1; });
+      var swL = itemList(E.planOrder(S, d.kind, d.inst)[0], dRemain).filter(function (x) { return x.id !== sw0.id; });
+      R = pickOr(swL.map(function (x) { var it0 = item(x.id); return Object.assign({}, x, { sub: it0.unit + ' · المتبقي ' + fmt(x.rem), tag: swIn[x.id] ? 'في الخطة' : '', tagTone: 'mute' }); }), { title: 'استبدال «' + sw0.name + '»', sub: 'بالكمية نفسها ' + qtyU(sw0.actual, sw0.unit), plural: 'الأصناف', sel: '',
+        onPick: function (id) {
+          if (swIn[id]) { say('«' + item(id).name + '» موجود في الطبخة، عدّل كميته بدل الاستبدال'); return; }
+          var cur = A.draft, o3 = Object.assign({}, cur.over), ex3 = cur.extra, dl3 = Object.assign({}, cur.del);
+          delete o3[sw0.id];
+          if (sw0.extra) ex3 = ex3.filter(function (e) { return e.item !== sw0.id; }); else dl3[sw0.id] = true;
+          A.draft = Object.assign({}, cur, { over: o3, del: dl3, extra: ex3.concat([{ item: id, qty: sw0.actual }]) });
+          shut(); say('استُبدل «' + sw0.name + '» بـ«' + item(id).name + '»');
+        } });
       break;
     }
     case 'extra': {
