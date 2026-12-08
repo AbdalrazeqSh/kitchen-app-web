@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.327';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.328';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -276,6 +276,60 @@ function migrateMenu3() {
   S.settings.menu1123 = true; save();
 }
 
+/* قائمة ديسمبر 2026 (28 وصفة): ملوخية وسبانخ ولسان العصفور وشوربة البرغل، صوص المجدرة R-28، ملاحظات الطهي لكل وصفة، وصفحتها الأصلية. مرة واحدة لكل جهاز. */
+var MENU_COOK = ['خلطة البهارات: تُجمع كمية كل بهار × عدد القدور، ثم تُخلط وتُوزّع بالتساوي على القدور.', 'تقلية البصل: يُجمع البصل والزيت لكل القدور، وتُعمل التقلية في قدر منفصل ثم تُوزّع على القدور.'];
+var MENU_CAUTION = 'لا يتم تعديل كميات الأصناف الأساسية أو استبدالها إلا بتعليمات من فريق المطابخ المجتمعية. البهارات يمكن تعديلها بنسبة لا تتجاوز ±10%.';
+var MENU_VEG = 'سيتم تحديد كميات الخضروات بدقة من قبل فريق المطابخ المجتمعية.';
+function migrateMenu4() {
+  if (S.settings.menu1208) return;
+  var ln = function (r, id) { return r.lines.filter(function (l) { return l.item === id; })[0]; };
+  var rec = function (id) { return E.by(S.recipes, id); };
+  var byCode = function (c) { return S.recipes.filter(function (r) { return r.code === c; })[0]; };
+  var log = function (r, what) { r.log = r.log || []; r.log.unshift({ date: today(), what: 'قائمة ديسمبر: ' + what }); r.log = r.log.slice(0, 30); };
+  var mkItem = function (id, name, unit, cond) {
+    if (item(id)) return;
+    S.items.push({ id: id, name: name, unit: unit || 'كيلو', price: 0, daily: 0, step: 1, pack: { name: 'كرتونة', n: 10 }, packs: [{ name: 'كرتونة', n: 10 }], cond: cond || 'مجمّد' });
+    E.addMove(S, { date: today(), led: 'kitchen', item: id, q: 0, kind: 'opening', note: 'إضافة الصنف' });
+  };
+  mkItem('parsley', 'قدونس', 'حزمة', 'طازج');
+  var b = function (it, per, note, swap) { var l = { item: it, per: per, cat: 'b' }; if (note) l.note = note; if (swap) l.swap = true; return l; };
+  var sp = function (it, per) { return { item: it, per: per, cat: 's' }; };
+  var fuel = function () { return { item: 'pellet', per: 7.5, cat: 'f', note: '7 إلى 8 كجم' }; };
+  var freeId = function () { var n = 28; while (rec('r' + n)) n++; return 'r' + n; };
+  /* 1) رمز الصوص */
+  var sauce = rec('r21'); if (sauce && sauce.code !== 'R-28') { log(sauce, 'الرمز ' + sauce.code + '←R-28'); sauce.code = 'R-28'; }
+  /* 2) الوصفات الأربع (ملوخية وسبانخ لم تُنشأ سابقًا بسبب تعارض المعرّف مع إضافات مبدئية) */
+  var mk = function (code, name, en, water, wnote, lines) {
+    if (byCode(code) && !byCode(code).draft) return;
+    S.recipes.push({ id: freeId(), code: code, name: name, en: en, meat: false, exp: false, water: water, wnote: wnote, lines: lines.filter(function (l) { return item(l.item); }), note: '', kinds: ['private', 'external'],
+      log: [{ date: today(), what: 'أُضيفت من قائمة ديسمبر الموحّدة (' + code + ')' }], src: 'قائمة WCK الموحّدة · ديسمبر 2026' });
+  };
+  mk('R-13', 'ملوخية (مجمدة)', 'Molokhia (Frozen)', 30, '27 إلى 30 لترًا', [b('molokhia_f', 27), b('oil', 0.6), b('onion', 1.5), b('garlic', 0.2), sp('salt', 0.4), sp('stock', 0.15), sp('bpepper', 0.03), sp('coriander', 0.1), fuel()]);
+  mk('R-14', 'سبانخ (مجمدة)', 'Spinach (Frozen)', 30, '27 إلى 30 لترًا', [b('spinach_f', 26), b('ghee', 0.27, 'سمن أو زيت طهي: 0.2 للتقلية و0.07 للثوم'), b('chick', 3), b('onion', 1.5), b('garlic', 0.14), sp('coriander', 0.03), sp('chili', 0.02), sp('bpepper', 0.03), sp('salt', 0.2), sp('stock', 0.23), fuel()]);
+  mk('R-26', 'لسان العصفور', 'Orzo', 50, '45 إلى 50 لترًا', [b('pasta', 12), b('oil', 1, 'للتحميص'), b('corn', 2, 'علبتان × 3 كجم', true), b('onion', 1.5), b('parsley', 2, 'تُقطع جيدًا وتُضاف على وجه القدر قبل التحريك'), sp('salt', 0.3), sp('stock', 0.25), sp('bay', 0.002), sp('bpepper', 0.05), sp('cardamom', 0.035), sp('cinnamon', 0.03), fuel()]);
+  mk('R-27', 'شوربة البرغل', 'Burghul Soup', 50, '45 إلى 50 لترًا', [b('burghul', 7.5), b('corn', 2, 'علبتان × 3 كجم', true), b('carrot', 1, 'علبة واحدة × 3 كجم', true), b('pstrip', 2, 'علبتان × 3 كجم', true), b('oil', 0.25), b('onion', 1.5), sp('salt', 0.3), sp('stock', 0.25), sp('bpepper', 0.04), sp('cardamom', 0.01), sp('allspice', 0.03), sp('ginger', 0.01), fuel()]);
+  /* 3) البدائل كما في الـPDF: لا استبدال للبطاطا المعلبة في R-07 ولا للزيتون في R-09 */
+  var r07 = byCode('R-07'), pc = r07 && ln(r07, 'potato_c'); if (pc && pc.swap) { delete pc.swap; log(r07, 'البطاطا المعلبة غير قابلة للاستبدال'); }
+  var r09 = byCode('R-09'), ol = r09 && ln(r09, 'olive'); if (ol && ol.swap) { delete ol.swap; log(r09, 'زيت الزيتون غير قابل للاستبدال'); }
+  /* 4) ملاحظات السطور */
+  [['R-11', 'gbeans_f'], ['R-12', 'okra'], ['R-13', 'molokhia_f'], ['R-14', 'spinach_f'], ['R-15', 'zucchini_f'], ['R-16', 'cauli_f']].forEach(function (x) {
+    var r = byCode(x[0]), l = r && ln(r, x[1]); if (l && !/فريق المطابخ/.test(l.note || '')) { l.note = (l.note ? l.note + ' · ' : '') + MENU_VEG; log(r, 'ملاحظة الخضروات'); }
+  });
+  ['R-15', 'R-16'].forEach(function (c) { var r = byCode(c), l = r && ln(r, 'tomato'); if (l) l.note = 'علبتان × 3 كجم'; });
+  var r23 = byCode('R-23'), sl = r23 && ln(r23, 'salt'); if (sl) sl.note = 'حسب المجتمع المحيط';
+  /* 5) ملاحظات الطهي والصفحة الأصلية لكل وصفة */
+  S.recipes.forEach(function (r) {
+    var m = /^R-(\d+)$/.exec(r.code || ''); if (!m) return;
+    var n = parseInt(m[1], 10); if (n < 1 || n > 28) return;
+    r.pg = n;
+    r.cook = n === 18 ? ['لا توجد ملاحظات خاصة.'] : n === 28 ? [MENU_COOK[0]] : MENU_COOK.slice();
+  });
+  /* ترتيب القائمة بالرمز */
+  var num = function (r) { return parseInt(String(r.code || '').replace(/\D/g, ''), 10) || 999; };
+  S.recipes = S.recipes.map(function (r, i) { return [r, i]; }).sort(function (a, c) { return num(a[0]) - num(c[0]) || a[1] - c[1]; }).map(function (x) { return x[0]; });
+  S.settings.menu1208 = true; save();
+}
+
 /* توزيع الإجمالي لكل نقطة كان يُقسَّم تلقائيًا على الطبخات ويُكتب كأنواع. نعلّم ما يطابق التقسيم التلقائي تمامًا بأنه «بالإجمالي» فلا يُنسب لنقطة نوع لم تحدده. */
 function migrateDistTot() {
   if (S.settings.distTot1114) return;
@@ -313,7 +367,7 @@ function fixShape(n) { n.settings = n.settings || {}; ARR_DEF.forEach(function (
 /* الترحيلات مرقّمة وتعمل عند كل تحميل وعند كل استعادة؛ كل ترحيل يحمل علامته فلا يُكرَّر */
 function runMigrations() {
   fixShape(S);
-  migrate(); migrate2(); migrate3(); migrate4(); migrate5(); migrate6(); migrateMenu(); migrateMenu2(); migrateMenu3(); migrateDistTot(); E.wInit(S);
+  migrate(); migrate2(); migrate3(); migrate4(); migrate5(); migrate6(); migrateMenu(); migrateMenu2(); migrateMenu3(); migrateMenu4(); migrateDistTot(); E.wInit(S);
   if ((S.v || 0) < SCHEMA) { S.v = SCHEMA; save(); }
 }
 
@@ -1990,6 +2044,15 @@ function imgSheet(sh) {
     acts: g.cv ? [X({ title: 'ملف PDF', icon: 'i-doc', go: function () { var pn = g.name.replace(/\.png$/, '.pdf'); deliverFile(pn, u8b64(pdfFromCanvas(g.cv)), 'application/pdf', g.title, g.text).catch(function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); }); } })] : [],
     ft: { label: 'مشاركة', ok: true, go: function () { deliverFile(g.name, g.url.split(',')[1], 'image/png', g.title, g.text).catch(function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); }); } },
     ft2: { label: 'تنزيل', go: function () { saveFile(g.name, g.url.split(',')[1], 'image/png', g.title).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } } };
+}
+
+/* الصفحة الأصلية للوصفة من المنيو الموحّد (صورة تُحمَّل من مستودع التحديث وتُحفَظ في ذاكرة الجهاز) */
+function menuPgUrl(n) { return (window.MENU_BASE || (UPD_URL + 'menu/')) + 'r' + (n < 10 ? '0' : '') + n + '.jpg'; }
+function menuSheet(sh) {
+  if (sh.t !== 'menupg') return null;
+  var u = menuPgUrl(sh.n);
+  return { title: sh.title || 'الصفحة الأصلية', sub: 'المنيو الموحد · ديسمبر 2026', fields: [fPhotoView(u, true, true)],
+    ft: { label: 'مشاركة', ok: true, go: function () { fetch(u).then(function (r) { return r.blob(); }).then(function (bl) { var fr = new FileReader(); fr.onload = function () { deliverFile(fnName(['صفحة', sh.title || '', 'المنيو'], 'jpg'), String(fr.result).split(',')[1], 'image/jpeg', sh.title || 'الصفحة الأصلية'); }; fr.readAsDataURL(bl); }).catch(function () { say('تعذّر تحميل الصفحة: تحتاج اتصالًا بالإنترنت أول مرة'); }); } } };
 }
 
 /* ===== 02m-money.js ===== */
@@ -6178,7 +6241,7 @@ function batchRow(b, nd) {
   return X({
     icon: b.void ? 'i-x' : 'i-pot', icTone: b.void ? 'mute' : KT[b.kind], rbg: b.void ? '#F6F1F0' : undefined, title: batchName(b),
     sub: (nd && b.date === today() ? '' : dlabel(b.date) + ' · ') + KN[b.kind] + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور') + (b.potNote ? ' (' + b.potNote + ')' : '') + (i ? ' · ' + i.name : '') + (b.portions ? ' · ' + b.portions + ' وجبة' : ''),
-    tag: b.void ? 'ملغاة' : b.done === false ? 'تنتظر تأكيد' : b.edits ? 'عُدّلت' : '', tagTone: b.void ? 'bad' : b.done === false ? 'warn' : 'info', end: b.void ? '' : batchCostTxt(b), chev: true,
+    tag: b.void ? 'ملغاة' : b.done === false ? 'تنتظر تأكيد' : b.edits ? 'عُدّلت' : '', tagTone: b.void ? 'mute' : b.done === false ? 'warn' : 'info', end: b.void ? '' : batchCostTxt(b), chev: true,
     go: function () { openSh({ t: 'bview', id: b.id }); },
     lp: function () { batchQa(b); }
   });
@@ -6886,8 +6949,14 @@ function pgRecipe() {
     bl.push(B('rows', { title: c[1] + (i === 0 ? ' · لقدر واحد' : ''), act: i === 0 ? 'مكوّن' : '', actGo: function () { openSh({ t: 'recLine', item: null }, {}); }, items: ls.map(rowOf), empty: 'لا مكونات بعد: أضف أول مكوّن' }));
   });
   if (r.water || r.note) bl.push(B('note', { tone: 'info', icon: 'i-book', text: (r.water ? 'الماء: ' + r.water + ' لترًا لكل قدر' + (r.wnote ? ' (' + r.wnote + ')' : '') + '. ' : '') + (r.note || '') }));
+  var swp = r.lines.filter(function (l) { return l.swap; }).map(function (l) { return item(l.item).name; });
+  var cook = (r.cook || []).concat(r.meat ? [MENU_MEAT_RULE] : []);
+  if (cook.length) bl.push(B('rows', { title: 'ملاحظات الطهي', all: true, items: cook.map(function (t) { return X({ title: t, icon: 'i-book' }); }) }));
+  if (swp.length) bl.push(B('note', { tone: 'info', icon: 'i-book', text: 'قابل للاستبدال: ' + swp.join('، ') + ' — حسب تعليمات فريق المطابخ المجتمعية.' }));
+  if (r.pg) bl.push(B('note', { tone: 'mute', icon: 'i-book', text: MENU_CAUTION }));
   if (r.src) bl.push(B('note', { tone: 'mute', icon: 'i-book', text: 'المصدر: ' + r.src + (r.code ? ' · ' + r.code : '') }));
   if (r.log && r.log.length) bl.push(B('rows', { title: 'سجل تعديلات الوصفة', items: r.log.slice(0, 5).map(function (e) { return X({ title: e.what, sub: dlabel(e.date) }); }) }));
+  if (r.pg) bl.push(B('rows', { items: [X({ title: 'الصفحة الأصلية', sub: 'المنيو الموحد · ' + r.code, icon: 'i-image', chev: true, go: function () { openSh({ t: 'menupg', n: r.pg, title: r.name }, {}); } })] }));
   bl.push(B('btns', { items: [
     X({ label: r.draft ? 'اعتماد الوصفة' : 'وصفة معتمدة', icon: 'i-check', on: !!r.draft, go: edit(function (rr) { if (rr.draft) { rr.draft = false; recLog(rr, 'اعتماد الوصفة'); } }) }),
     X({ label: 'نسخة للشيف', icon: 'i-send', go: function () { shareChefRec(r); } })
@@ -7549,7 +7618,7 @@ function shDesc() {
       break;
     }
     case 'search': R = searchSheet(); break;
-    default: R = ordSheet(sh) || saleSheet(sh) || moneySheet(sh) || ownSheet(sh) || achSheet(sh) || wrSheet(sh) || orderSheet(sh) || daySheet(sh) || assetSheet(sh) || adminSheet(sh) || calSheet(sh) || padSheet(sh) || repSheet(sh) || safeSheet(sh) || photoSheet(sh) || gwSheet(sh) || wsmsSheet(sh) || imgSheet(sh) || initSheet(sh) || fixSheet(sh) || finSheet(sh) || kdetSheet(sh) || smartSheet(sh) || wstSheet(sh) || batchxSheet(sh) || extSheet(sh) || syncSheet(sh) || smsSheet(sh) || smsxSheet(sh) || { title: '' };
+    default: R = ordSheet(sh) || saleSheet(sh) || moneySheet(sh) || ownSheet(sh) || achSheet(sh) || wrSheet(sh) || orderSheet(sh) || daySheet(sh) || assetSheet(sh) || adminSheet(sh) || calSheet(sh) || padSheet(sh) || repSheet(sh) || safeSheet(sh) || photoSheet(sh) || gwSheet(sh) || wsmsSheet(sh) || imgSheet(sh) || menuSheet(sh) || initSheet(sh) || fixSheet(sh) || finSheet(sh) || kdetSheet(sh) || smartSheet(sh) || wstSheet(sh) || batchxSheet(sh) || extSheet(sh) || syncSheet(sh) || smsSheet(sh) || smsxSheet(sh) || { title: '' };
   }
   return R;
 }
