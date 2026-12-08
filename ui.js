@@ -221,6 +221,16 @@ function mount(el, props) {
   /* لمس أي خانة كتابة يحدّد كل محتواها، فالكتابة تستبدل القيمة بدل أن تُضاف إليها */
   /* لوحة المفاتيح مفتوحة: النافذة تأخذ كل الارتفاع المتاح وتُخفي ما لا علاقة له بالكتابة (data-kbhide) وتصغّر المعاينة */
   var kbT = 0;
+  /* تكبير صور المعاينة (قرصة بإصبعين، ونقرتان للتبديل بين 1× و2.5×): الصورة تتسع داخل صندوقها ويُمرَّر فيه بالإصبع (ظ187) */
+  (function () { var d0 = 0, w0 = 100, box = null, img = null, lastTap = 0;
+    var zoomTo = function (b, im, pct) { pct = Math.max(100, Math.min(400, pct)); im.style.width = pct + '%'; im.style.maxWidth = 'none'; im.style.flex = 'none'; b.style.justifyContent = pct > 100 ? 'flex-start' : 'center'; im.setAttribute('data-z', String(pct)); };
+    var dist = function (e) { var a = e.touches[0], c = e.touches[1]; return Math.hypot(a.clientX - c.clientX, a.clientY - c.clientY); };
+    root.addEventListener('touchstart', function (e) { var b = e.target && e.target.closest ? e.target.closest('[data-phbox]') : null; if (!b) return; var im = b.querySelector('img'); if (!im) return;
+      if (e.touches.length === 2) { box = b; img = im; d0 = dist(e); w0 = parseFloat(im.getAttribute('data-z') || '100'); }
+      else if (e.touches.length === 1) { var n = Date.now(); if (n - lastTap < 300) { var z = parseFloat(im.getAttribute('data-z') || '100'); zoomTo(b, im, z > 100 ? 100 : 250); lastTap = 0; } else lastTap = n; } }, { passive: true });
+    root.addEventListener('touchmove', function (e) { if (!box || e.touches.length !== 2) return; var k = dist(e) / (d0 || 1), fx = box.scrollLeft, fy = box.scrollTop, z0 = parseFloat(img.getAttribute('data-z') || '100'); zoomTo(box, img, w0 * k); var z1 = parseFloat(img.getAttribute('data-z')); box.scrollLeft = fx * z1 / z0; box.scrollTop = fy * z1 / z0; if (e.cancelable) e.preventDefault(); }, { passive: false });
+    root.addEventListener('touchend', function (e) { if (e.touches.length < 2) box = null; }, { passive: true });
+  })();
   /* سحب أفقي على جدول الأسبوع: يسار = السابق (الأقدم على اليمين في RTL)، يمين = التالي؛ لا يمس الضغط ولا التمرير العمودي */
   (function () { var sx = 0, sy = 0, el = null, card = null, live = false;
     var card0 = function (t) { return t.children[1] || null; };
