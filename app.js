@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.333';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.334';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1767,22 +1767,23 @@ function benQa(g) {
 function distOpenToday(list) {
   if (list.length === 1) { openSh({ t: 'dist', id: list[0].id }, distForm(list[0])); return; }
   var ids = list.map(function (b) { return b.id; });
-  if (list.length === 2) { var f = {}; list.forEach(function (b, i) { bens().forEach(function (g) { f['m' + i + '_' + g.id] = (b.dist || {})[g.id] ? String(b.dist[g.id]) : ''; }); }); openSh({ t: 'distMx', ids: ids }, f); return; }
+  if (list.length === 2) { var f = {}; list.forEach(function (b, i) { bens().forEach(function (g) { f['d_' + i + '_' + g.id] = (b.dist || {})[g.id] ? String(b.dist[g.id]) : ''; }); }); openSh({ t: 'distMx', ids: ids }, dlAuto(f)); return; }
   openSh({ t: 'distAll', ids: ids }, {});
 }
 /* جدول واحد لطبختين: صف لكل مخيم وعمود لكل طبخة، ويبقى كل عمود في عنوانه، وحفظ واحد */
-function distMxCalc(bs) { return bs.map(function (b, i) { var lk = (distLinks()[b.id] || []).reduce(function (a, x) { return a + x.pots; }, 0), t = r2(bens().reduce(function (a, g) { return a + num('m' + i + '_' + g.id); }, 0) + lk); return { b: b, t: t, left: r2((b.pots || 0) - t) }; }); }
-function distMxFields(bs) {
-  var cs = distMxCalc(bs), cap = function (c) { return batchName(c.b) + ' · ' + (c.left < 0 ? 'زيادة ' + fmt(-c.left) : 'يبقى ' + fmt(c.left)); };
-  return bens().map(function (g, i) {
-    var f = fPair('m0_' + g.id, cap(cs[0]), 'm1_' + g.id, cap(cs[1]), '0', true);
-    f.label = g.name; f.lbd = 'flex'; f.lf = '1'; f.cw = '92px'; f.ifs = '16px'; f.sideFs = '16px'; f.ph = '0'; f.mb = '-4px'; var ck = 'distMx:' + g.id, on = !!dchkGet()[ck]; f.did = g.id; f.hasChk = true; f.chkGo = function () { dchkToggle(ck); }; f.chkBd = on ? '#14563A' : '#B5BDB8'; f.chkBg = on ? '#14563A' : '#fff'; f.chkOp = on ? 1 : 0; f.lbMin = '44px'; f.lbFs = '15px'; f.lbCur = 'pointer'; f.lbDec = 'underline'; f.lbGo = function () { distBenQa(g); };
-    f.hasCap = i === 0; f.capSp = true; f.gp = '8px'; f.sideTa = 'center'; f.ta = 'center'; f.ibg = '#fff'; f.ibd = 'rgba(27,36,33,.22)'; f.ifw = '400';
-    return f;
-  });
+function distMxCalc(bs) { return bs.map(function (b, i) { var lk = (distLinks()[b.id] || []).reduce(function (a, x) { return a + x.pots; }, 0), t = r2(bens().reduce(function (a, g) { return a + num('d_' + i + '_' + g.id); }, 0) + lk); return { b: b, t: t, left: r2((b.pots || 0) - t) }; }); }
+function distMxFields(bs, sh) {
+  var cs = distMxCalc(bs), cap = function (c) { var n = String(batchName(c.b)); return (n.length > 8 ? n.slice(0, 7) + '…' : n) + '\n' + (c.left < 0 ? 'زيادة ' + fmt(-c.left) : 'يبقى ' + fmt(c.left)); }, first = dlGet()[0];
+  var fl = distEditFields(sh, function (g) {
+    var f = fPair('d_0_' + g.id, cap(cs[0]), 'd_1_' + g.id, cap(cs[1]), '0', true);
+    f.label = g.name; f.lf = '1'; f.ifs = '16px'; f.sideFs = '16px'; f.ph = '0'; f.gp = '8px'; f.sideTa = 'center'; f.ta = 'center'; f.ibg = '#fff'; f.ibd = 'rgba(27,36,33,.22)'; f.ifw = '400'; f.capSp = true; f.hasCap = g.id === first;
+    return [f];
+  }, function (id) { A.form['d_0_' + id] = ''; A.form['d_1_' + id] = ''; }, null, function (id) { return 'd_0_' + id; });
+  fl.forEach(function (f) { if (f.hasSide) { f.isCalc = false; f.cw = '56px'; f.sideMax = '56px'; f.ih = '38px'; f.ipx = '4px'; f.capFs = '11px'; f.capTa = 'center'; f.lbMin = '38px'; f.lbFs = '14px'; f.hasDrag = false; } });
+  return fl;
 }
 function doSetDistMx(ids) {
-  ids.forEach(function (id, i) { var b = E.by(S.batches, id), vals = {}; bens().forEach(function (g) { var v = num('m' + i + '_' + g.id); if (v > 0) vals[g.id] = v; }); b.dist = vals; delete b.distTot; audit('توزيع قدور «' + batchName(b) + '» على المستفيدين'); });
+  ids.forEach(function (id, i) { var b = E.by(S.batches, id), vals = {}; bens().forEach(function (g) { var v = num('d_' + i + '_' + g.id); if (v > 0) vals[g.id] = v; }); b.dist = vals; delete b.distTot; audit('توزيع قدور «' + batchName(b) + '» على المستفيدين'); });
   shut(); mutated('حُفظ توزيع القدور');
 }
 /* نافذة واحدة لتوزيع كل طبخات اليوم: رأس لكل طبخة (الموزّع من قدورها) وتحته مخيماتها بقدورها؛ الضغط يفتح تعديل توزيع تلك الطبخة */
@@ -1846,7 +1847,7 @@ function daySheet(sh) {
     }
     case 'distMx': {
       var mbs = (sh.ids || []).map(function (id) { return E.by(S.batches, id); }), mcs = distMxCalc(mbs), mok = mcs.every(function (c) { return c.left >= 0; });
-      R = { title: 'توزيع القدور', fields: distMxFields(mbs), ft: { label: 'حفظ التوزيع', ok: mok, go: function () { doSetDistMx(sh.ids); } } };
+      R = { title: 'توزيع القدور', fields: distMxFields(mbs, sh), ft: { label: 'حفظ التوزيع', ok: mok, go: function () { doSetDistMx(sh.ids); } } };
       break;
     }
     case 'distAll': {
@@ -8061,7 +8062,7 @@ function shell() {
     shCd1: f.cols && f.cols[1] ? 'block' : 'none', shCd2: f.cols && f.cols[2] ? 'block' : 'none', shCd3: f.cols && f.cols[3] ? 'block' : 'none', shHasCols: !!f.cols, shCol0: f.cols ? f.cols[0] : '', shCol1: f.cols ? f.cols[1] : '', shCol2: f.cols ? f.cols[2] : '', shCol3: f.cols ? f.cols[3] : '', shOrdA: f.actsOrd || '0', shHasActs: !!(f.acts && f.acts.length), shActs: f.acts || [], shActsCols: (function () { var n = (f.acts || []).length; return n === 6 ? 'repeat(3,1fr)' : n >= 7 ? 'repeat(4,1fr)' : 'repeat(auto-fit,minmax(58px,1fr))'; })(),
     shRows: f.rows || [], shHasRows: !!(f.rows && f.rows.length), shHasEmpty: !!f.empty && !(f.rows && f.rows.length), shEmpty: f.empty || '',
     shHasDup: !!f.dup, shDup: f.dup || '', shHasAdd: !!f.add, shAddLabel: f.add ? String(f.add.label).replace(/^\+\s*/, '') : '', shAddGo: f.add ? f.add.go : noop, shHasAdd2: !!f.add2, shAdd2Label: f.add2 ? f.add2.label : '', shAdd2Go: f.add2 ? f.add2.go : noop,
-    shFields: (f.fields || []).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } var y = Object.assign({ chr: '12px', ord: '0', sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasChk: false, chkGo: noop, chkBd: '#B5BDB8', chkBg: '#fff', chkOp: 0, lbGo: noop, lbMin: '0', lbFs: '13px', lbCur: 'default', lbDec: 'none', mb: '0', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); if (y.isChips && !y.ccols) { y.ccols = UI.chipCols(y.chips.map(function (c) { return c.label; }), y.fd === 'row' ? 62 : 0); } return y; }),
+    shFields: (f.fields || []).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } var y = Object.assign({ ih: '44px', ipx: '14px', capFs: '13px', capTa: 'start', sideMax: 'none', chr: '12px', ord: '0', sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasChk: false, chkGo: noop, chkBd: '#B5BDB8', chkBg: '#fff', chkOp: 0, lbGo: noop, lbMin: '0', lbFs: '13px', lbCur: 'default', lbDec: 'none', mb: '0', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); if (y.isChips && !y.ccols) { y.ccols = UI.chipCols(y.chips.map(function (c) { return c.label; }), y.fd === 'row' ? 62 : 0); } return y; }),
     shHasBusy: !!f.busy, shBusyText: f.busy ? f.busy.text : '', shBusyW: f.busy && f.busy.pct >= 0 ? Math.max(4, Math.round(f.busy.pct * 100)) + '%' : '40%', shBusyAnim: f.busy && f.busy.pct >= 0 ? 'none' : 'kind 1.3s ease-in-out infinite', shBusyHint: f.busy ? f.busy.hint || '' : '',
     shHasNote: !!nt, shNote: nt ? nt.text : '', shNoteBg: ntn[0], shNoteFg: ntn[1],
     shHasFooter: !!sft, shFtLabel: sft ? sft.label : '', shFtDisabled: sft ? !sft.ok : false, shFtBg: sft && sft.ok ? (tn ? tn.line : (DESTR.test(sft.label) ? '#B3261E' : '#14563A')) : '#D9DDD8', shFtFg: sft && sft.ok ? '#FFFFFF' : '#4A544F',
