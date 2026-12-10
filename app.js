@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.334';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.335';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2300,6 +2300,21 @@ function doUnmarkXfer(id) {
   audit('إلغاء تعليم التحويل على «' + (m.note || '') + '»'); shut();
   mutated('أُلغي التحويل وبقيت الحركة ناقصًا من رصيدها', function () { m.x = true; m.xl = true; if (p) { m.pair = p.id; p.void = false; } save(); render(); });
 }
+/* ربط حركة ناقص قائمة بعامل كدفعة راتب (المالك 2026-12-10: عكس المعتاد؛ استعمال نادر فأيقونة صغيرة آخر الإجراءات لا تُقيَّد بالتصنيف لأن الخطأ في التصنيف سببها): تبقى الحركة في رصيدها كما هي (تاريخ ومبلغ ورصيد) وتُكتب دفعة في حساب العامل بالتاريخ نفسه؛ «إلغاء الربط» تعيدها حركة عادية */
+function lkOk(m) { return xtOk(m) && ilsOf(m) > 0; }
+function doLinkWorker(id, wid) {
+  var m = E.by(S.fm, id), w = wk(wid); if (!lkOk(m) || !w) return;
+  var a = ilsOf(m), we = E.wEntry(S, { date: m.date, w: w.id, kind: 'pay', amt: a, note: m.note || '' });
+  m.noteWas = m.note || ''; m.catWas2 = m.cat || ''; m.w = w.id; m.wl = we.id; m.wils = a; m.note = 'راتب ' + w.name + (m.note ? ' — ' + m.note : ''); m.cat = 'pay'; m.lk = true;
+  audit('ربط دفعة ' + fTxt(m.cur, m.amt) + ' بالعامل ' + w.name + ' كراتب'); shut();
+  mutated('رُبطت بحساب ' + w.name + ' كدفعة راتب', function () { we.void = true; undoLk(m); save(); render(); });
+}
+function undoLk(m) { m.note = m.noteWas || ''; if (m.catWas2) m.cat = m.catWas2; else delete m.cat; delete m.w; delete m.wl; delete m.wils; delete m.lk; delete m.noteWas; delete m.catWas2; }
+function doUnlinkWorker(id) {
+  var m = E.by(S.fm, id), e = m && m.wl ? (S.wl || []).filter(function (x) { return x.id === m.wl; })[0] : null; if (!m || !m.lk || !e) return;
+  e.void = true; undoLk(m); audit('إلغاء ربط الحركة بحساب عامل'); shut();
+  mutated('أُلغي الربط وعادت حركة عادية', function () { e.void = false; save(); render(); });
+}
 function voidMove(id) {
   var m = E.by(S.fm, id); if (!m) return;
   var all = [m], rev = null;
@@ -2419,6 +2434,14 @@ function moneySheet(sh) {
         if (fv('photo')) R.ft = { label: 'حفظ الصورة', ok: true, go: function () { var pid = phTake(); if (pid) { m.ph = pid; audit('أُرفقت صورة بحركة «' + (m.note || '') + '»'); } shut(); mutated('أُرفقت الصورة بالحركة'); } };
       }
       if (xtOk(m) && fv('resrc') !== '1' && fv('asx') !== '1') R.acts = (R.acts || []).concat([X({ title: 'تحويل إلى رصيد', icon: 'i-send', go: function () { fset('asx', '1'); } })]);
+      if (m.lk && !m.void && fv('lkw') !== '1') R.acts = (R.acts || []).concat([X({ title: 'إلغاء الربط', icon: 'i-x', go: function () { doUnlinkWorker(m.id); } })]);
+      if (lkOk(m) && fv('lkw') === '1') {
+        var lw = wk(fv('lkto'));
+        R.fields = [fDD('lkto', 'العامل', [['', 'اختر العامل']].concat(activeW().map(function (x) { return [x.id, x.name]; })))];
+        R.note = { text: 'تبقى الحركة في «' + f.name + '» كما هي وتُسجَّل راتبًا في حساب العامل.' };
+        R.ft = { label: lw ? 'ربط بـ' + lw.name : 'اختر العامل', ok: !!lw, go: function () { doLinkWorker(m.id, lw.id); } };
+        R.ft2 = { label: 'رجوع', go: function () { fset('lkw', ''); } };
+      }
       if (m.xl && !m.void) R.acts = (R.acts || []).concat([X({ title: 'إلغاء كتحويل', icon: 'i-x', go: function () { doUnmarkXfer(m.id); } })]);
       if (xtOk(m) && fv('asx') === '1') {
         var xt = xtTargets(m), xv = fv('xto'), xf = fund(xv);
@@ -2429,6 +2452,7 @@ function moneySheet(sh) {
       }
       /* تغيير مصدر الخصم (شيكل ↔ دولار) تصحيح نادر: يبقى مخفيًا خلف أيقونة ولا يُعرض سعر الصرف إلا إذا طلبه المستخدم */
       if (!m.void && reSrcOk(m) && fv('resrc') !== '1') { R.acts = (R.acts || []).concat([X({ title: m.cur === 'ils' ? 'خصم من الدولار' : 'إرجاع للشيكل', icon: 'i-wallet', go: function () { fset('resrc', '1'); } })]); }
+      if (lkOk(m) && fv('resrc') !== '1' && fv('asx') !== '1' && fv('lkw') !== '1') R.acts = (R.acts || []).concat([X({ title: 'ربط بعامل', icon: 'i-userPlus', go: function () { fset('lkw', '1'); } })]);
       if (reSrcOk(m) && fv('resrc') === '1') {
         var toU = m.cur === 'ils', rt2 = num('rate');
         if (toU) { if (fv('rate') === '' && lastRate()) A.form.rate = String(lastRate()); R.fields = [fText('rate', 'سعر الصرف (شيكل لكل دولار)', '3.2', 'decimal', 'يُخصم ما يقابل ' + money(m.amt) + ' من الدولار، ويعود رصيد الشيكل.')]; }
