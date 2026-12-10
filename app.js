@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.342';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.343';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2493,7 +2493,7 @@ function gwRow(m, sec, n, rev, pre) {
   return { id: m.id + '#' + n, sec: sec, d: n === 1 ? m.date : today(), i: dir === 'in' ? a : null, o: dir === 'out' ? a : null, t: m.ils > 0 ? r2(m.ils) : null, r: m.rate > 0 ? m.rate : null, n: pre + gwTxt(m) };
 }
 function gwNoteRaw(m) { return String(m.note || '').replace(/[\t\r\n]+/g, ' ').trim(); }
-function gwNote(m) { return String(nShow(m) || '').replace(/[\t\r\n]+/g, ' ').trim(); }
+function gwNote(m) { var x = (m.w || m.wl) ? NPRE.exec(m.note || '') : null, n = x ? x[2] + ' : ' + (/^دفعة/.test(x[1]) ? 'راتب' : x[1]) : String(m.note || ''); return n.replace(/[\t\r\n]+/g, ' ').trim(); } /* الشيت: «بدر : راتب» الاسم ثم النوع (المالك 2026-12-10) */
 /* خلية البيان في الشيت: البيان ثم الملاحظة («البيان — الملاحظة»)؛ تعديلهما لحركة مُرسَلة يُغيّر هذه الخلية وحدها (عملية upd) ولا يحذف صفًا ولا يمسّ جدولًا مجاورًا (المالك 2026-11-30)؛ shNote يحفظ آخر نص كُتب فعلًا لكل حركة، وبوابة قديمة لا تحمل upd لا تُرسَل لها */
 function gwTxtRaw(m) { var n = gwNoteRaw(m), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; } /* ما كُتب قبل تجريد النوع: يبقى مرجع المطابقة */
 function gwTxt(m) { var n = gwNote(m), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; }
