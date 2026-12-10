@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.341';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.342';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2156,6 +2156,10 @@ function moveParts(m) {
   var n = m.note || '', mm = (m.w || m.wl || m.dir === 'out') ? /^(راتب|سلفة|مكافأة|إضافة|دفعة نقدية|دفعة|تسوية|خصم|مخالفة|شراء للمطبخ)\s+(.+)$/.exec(n) : null; /* الغمامة من نوع الحركة الفعلي لا من أول كلمة في النص: الوارد لا يحمل «راتب» (المالك 2026-12-10) */
   return mm ? { kind: /^دفعة/.test(mm[1]) ? 'راتب' : mm[1], tone: 'mute', title: mm[2] } : { kind: '', tone: 'mute', title: n || (m.dir === 'in' ? 'وارد' : 'ناقص') };
 }
+/* بيان حركة العامل يخزّن نوعها في أوله («راتب بدر»): الظاهر والمكتوب في الشيت والمعروض للتعديل هو الاسم وحده، ويُعاد النوع عند الحفظ (المالك 2026-12-10) */
+var NPRE = /^(راتب|سلفة|مكافأة|إضافة|دفعة نقدية|دفعة|تسوية|خصم|مخالفة|شراء للمطبخ)\s+(.+)$/;
+function nShow(m) { var n = m.note || '', x = (m.w || m.wl) ? NPRE.exec(n) : null; return x ? x[2] : n; }
+function nSave(m, t) { var x = (m.w || m.wl) ? NPRE.exec(m.note || '') : null; return x && t && !NPRE.test(t) ? x[1] + ' ' + t : t; }
 function moveRowX(m, withFund, mini, ids) { /* ids: وضع المراجعة: الغمامة هي التصنيف والضغط يفتح نافذة المراجعة بقائمة المشي */
   var mp = moveParts(m), rv = !!ids;
   var conv = m.cur === 'usd' && m.ils > 0, f0 = fund(m.h);
@@ -2488,11 +2492,13 @@ function gwRow(m, sec, n, rev, pre) {
   var dir = rev ? (m.dir === 'in' ? 'out' : 'in') : m.dir, a = r2(m.amt);
   return { id: m.id + '#' + n, sec: sec, d: n === 1 ? m.date : today(), i: dir === 'in' ? a : null, o: dir === 'out' ? a : null, t: m.ils > 0 ? r2(m.ils) : null, r: m.rate > 0 ? m.rate : null, n: pre + gwTxt(m) };
 }
-function gwNote(m) { return String(m.note || '').replace(/[\t\r\n]+/g, ' ').trim(); }
+function gwNoteRaw(m) { return String(m.note || '').replace(/[\t\r\n]+/g, ' ').trim(); }
+function gwNote(m) { return String(nShow(m) || '').replace(/[\t\r\n]+/g, ' ').trim(); }
 /* خلية البيان في الشيت: البيان ثم الملاحظة («البيان — الملاحظة»)؛ تعديلهما لحركة مُرسَلة يُغيّر هذه الخلية وحدها (عملية upd) ولا يحذف صفًا ولا يمسّ جدولًا مجاورًا (المالك 2026-11-30)؛ shNote يحفظ آخر نص كُتب فعلًا لكل حركة، وبوابة قديمة لا تحمل upd لا تُرسَل لها */
+function gwTxtRaw(m) { var n = gwNoteRaw(m), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; } /* ما كُتب قبل تجريد النوع: يبقى مرجع المطابقة */
 function gwTxt(m) { var n = gwNote(m), t = String(m.memo || '').replace(/[\t\r\n]+/g, ' ').trim(); return t ? n + ' — ' + t : n; }
-function gwWritten(m, st) { var sn = S.settings.shNote || {}; return sn[m.id] != null ? sn[m.id] : (st > 1 ? 'استرجاع: ' : '') + gwNote(m); }
-function gwBase(m) { var sn = S.settings.shNote = S.settings.shNote || {}, st = +(S.settings.shSent || {})[m.id] || 0; if (sn[m.id] == null && st % 2 === 1) sn[m.id] = (st > 1 ? 'استرجاع: ' : '') + gwTxt(m); }
+function gwWritten(m, st) { var sn = S.settings.shNote || {}; return sn[m.id] != null ? sn[m.id] : (st > 1 ? 'استرجاع: ' : '') + gwNoteRaw(m); }
+function gwBase(m) { var sn = S.settings.shNote = S.settings.shNote || {}, st = +(S.settings.shSent || {})[m.id] || 0; if (sn[m.id] == null && st % 2 === 1) sn[m.id] = (st > 1 ? 'استرجاع: ' : '') + gwTxtRaw(m); }
 function gwVerOk() { return (+S.settings.gwVer || 0) >= 11; }
 var GW_VCHK = false;
 function gwVerChk() { if (GW_VCHK || !gwUrl()) return Promise.resolve(); GW_VCHK = true; return gwPost({ ping: 1 }).then(function (j) { var v = +(j && j.ver) || 0; if (v !== S.settings.gwVer) { S.settings.gwVer = v; save(); } }).catch(function () {}); } /* فشل الفحص لا يُعاد في الجلسة: لا حلقة */
@@ -2511,7 +2517,8 @@ function gwOps() {
     else if (!odd && !(st === 0 && m.date < GW_FROM)) ops.push(gwRow(m, sec, st + 1, false, st ? 'استرجاع: ' : ''));
     else if (odd && !m.gwIn && gwVerOk() && m.date >= GW_FROM) { /* بيان أو ملاحظة تغيّرا بعد الإرسال: تُعدَّل الخلية وحدها */
       var wr = gwWritten(m, st), pf = /^استرجاع: /.test(wr) ? 'استرجاع: ' : '', want = pf + gwTxt(m), su = S.settings.shUpd || {};
-      if (wr !== want) ops.push({ id: m.id + '#u' + ((+su[m.id] || 0) + 1), upd: 1, mv: m.id, sec: sec, d: st === 1 ? m.date : null, i: m.dir === 'in' ? r2(m.amt) : null, o: m.dir === 'out' ? r2(m.amt) : null, n: wr, nn: want });
+      var lg = (S.settings.shNote || {})[m.id] == null && wr === pf + gwTxtRaw(m); /* مُرسَلة قبل التجريد ولم تتغير: لا تُعاد كتابتها */
+      if (wr !== want && !lg) ops.push({ id: m.id + '#u' + ((+su[m.id] || 0) + 1), upd: 1, mv: m.id, sec: sec, d: st === 1 ? m.date : null, i: m.dir === 'in' ? r2(m.amt) : null, o: m.dir === 'out' ? r2(m.amt) : null, n: wr, nn: want });
     }
   });
   return ops;
@@ -4892,7 +4899,7 @@ function shareFin(ym) { var o = fsOpt(); imgPreview(function () { return finCanv
 function mLocked(m) { return !!(m.x || m.pair || (m.w && m.wl)); }
 function mKey(m) { return noteKey(m.note); }
 /* قيم نافذة «تعديل الحركة» الأولية من مصدر واحد: كل مدخل تعديل يمرّ منها فلا يغيب حقل (الملاحظة اختفت من مدخل واحد، ظ189) */
-function fEditForm(m) { var cv = m.cur === 'usd' && m.ils > 0; return Object.assign({ amt: String(cv ? m.ils : m.amt), note: m.note || '', memo: m.memo || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }, mpForm(m)); }
+function fEditForm(m) { var cv = m.cur === 'usd' && m.ils > 0; return Object.assign({ amt: String(cv ? m.ils : m.amt), note: nShow(m), memo: m.memo || '', cat: m.cat || '', rule: 'no', dir: m.dir, day: 'd', dtxt: m.date }, mpForm(m)); }
 /* تعديل جزء واحد من الحركة من تفصيلها (التصنيف أو الملاحظة) في مكانه، ثم العودة إلى تفصيلها (المالك 2026-12-10) */
 function doEditPart(id, part) {
   var m = E.by(S.fm, id); if (!m) return; gwBase(m);
@@ -4906,8 +4913,8 @@ function doEditMove(id) {
   var note = cleanNote(fv('note')), cat = fv('cat'), rule = fv('rule') === 'yes' && note; var memo = cleanNote(fv('memo'));
   var conv = m.cur === 'usd' && m.ils > 0, a = mpAmt(num('amt')), d = moveDate(), was = m.note;
   if (rule && cat) { S.settings.catRules = S.settings.catRules || {}; S.settings.catRules[noteKey(note)] = cat; }
-  if (mLocked(m)) { gwBase(m); m.note = note || m.note; m.memo = memo; if (cat) m.cat = cat; audit('تعديل بيان/تصنيف حركة «' + was + '»'); shut(); mutated('حُفظ التعديل'); return; }
-  var n = Object.assign({}, m, { id: mid(S.fm, 'm'), void: false, edFrom: m.id, note: note || m.note, memo: memo, date: d }); if (!memo) delete n.memo;
+  if (mLocked(m)) { gwBase(m); m.note = nSave(m, note) || m.note; m.memo = memo; if (cat) m.cat = cat; audit('تعديل بيان/تصنيف حركة «' + was + '»'); shut(); mutated('حُفظ التعديل'); return; }
+  var n = Object.assign({}, m, { id: mid(S.fm, 'm'), void: false, edFrom: m.id, note: nSave(m, note) || m.note, memo: memo, date: d }); if (!memo) delete n.memo;
   var nd = fv('dir') === 'in' || fv('dir') === 'out' ? fv('dir') : m.dir; n.dir = nd;
   var nf = fv('fund'); if (nf && nf !== m.h && fund(nf) && hasCur(fund(nf), m.cur)) n.h = nf;
   if (cat && nd === m.dir) n.cat = cat; else delete n.cat;
@@ -4978,7 +4985,7 @@ function doWlEdit(id) {
 }
 /* تعديل دفعة مرتبطة برصيد: المبلغ ومن أي رصيد والتاريخ. الدفعتان (حساب العامل وحركة الرصيد) تُلغيان ويبقى سجلهما، وتُضاف دفعة بديلة مرتبطة بالطريقة نفسها */
 function openEditPay(m) {
-  openSh({ t: 'fEditPay', id: m.id }, { amt: String(m.wils || (m.cur === 'ils' ? m.amt : m.ils)), fund: m.h, note: m.note || '', memo: m.memo || '', cat: m.cat || '', src: m.cur === 'usd' ? 'usd' : 'ils', rate: m.rate ? String(m.rate) : '', dtxt: m.date });
+  openSh({ t: 'fEditPay', id: m.id }, { amt: String(m.wils || (m.cur === 'ils' ? m.amt : m.ils)), fund: m.h, note: nShow(m), memo: m.memo || '', cat: m.cat || '', src: m.cur === 'usd' ? 'usd' : 'ils', rate: m.rate ? String(m.rate) : '', dtxt: m.date });
 }
 function doEditPay(id) {
   var m = E.by(S.fm, id), e = m && E.by(S.wl, m.wl), w = m && wk(m.w); if (!m || !e || !w || m.void || e.void) return;
@@ -4986,7 +4993,7 @@ function doEditPay(id) {
   var n = E.wEntry(S, { date: d, w: w.id, kind: e.kind, amt: a, note: e.note }); if (e.cat) n.cat = e.cat; if (e.ph) n.ph = e.ph; n.ed = e.id;
   e.void = true; e.edTo = n.id;
   payFund(fid, w, a, '', 'راتب', num('rate'), n.id);
-  var nm = S.fm[S.fm.length - 1]; nm.note = cleanNote(fv('note')) || m.note; nm.date = d; nm.ed = m.id; var mo2 = cleanNote(fv('memo')); if (mo2) nm.memo = mo2; else delete nm.memo; if (fv('cat')) nm.cat = fv('cat'); if (m.ph) nm.ph = m.ph; m.void = true; m.edTo = nm.id;
+  var nm = S.fm[S.fm.length - 1]; nm.note = nSave(m, cleanNote(fv('note'))) || m.note; nm.date = d; nm.ed = m.id; var mo2 = cleanNote(fv('memo')); if (mo2) nm.memo = mo2; else delete nm.memo; if (fv('cat')) nm.cat = fv('cat'); if (m.ph) nm.ph = m.ph; m.void = true; m.edTo = nm.id;
   audit('تعديل دفعة ' + w.name + ': ' + money(e.amt) + ' ← ' + money(a) + ((fund(m.h) || {}).name !== f.name ? ' · من «' + (fund(m.h) || {}).name + '» إلى «' + f.name + '»' : '') + (d !== m.date ? ' · ' + dlabel(m.date) + ' ← ' + dlabel(d) : ''));
   shut(); mutated('حُفظ التعديل وبقيت الدفعة الأصلية ملغاة في السجل', function () { S.fm = S.fm.filter(function (x) { return x.id !== nm.id; }); S.wl = S.wl.filter(function (x) { return x.id !== n.id; }); m.void = false; delete m.edTo; e.void = false; delete e.edTo; save(); render(); });
 }
@@ -5039,9 +5046,9 @@ function finSheet(sh) {
     case 'fRev': { /* نافذة المراجعة: تصنيف + بيان + ملاحظة، الحفظ فوري مع كل تغيير، والتالي/السابق يكمل المشي (المالك 2026-11-30) */
       m = E.by(S.fm, sh.id); if (!m) return { title: '' };
       var ids = (A.revIds || []).indexOf(m.id) >= 0 ? A.revIds : [m.id], ix = ids.indexOf(m.id);
-      if (A.form.rid !== m.id) { A.form = { rid: m.id, note: m.note || '', memo: m.memo || '', cat: m.cat || '', rule: 'no' }; }
+      if (A.form.rid !== m.id) { A.form = { rid: m.id, note: nShow(m), memo: m.memo || '', cat: m.cat || '', rule: 'no' }; }
       var nt = cleanNote(fv('note')), mo = cleanNote(fv('memo')), ct = fv('cat') || '', chg = false;
-      if (nt && nt !== (m.note || '')) { gwBase(m); m.note = nt; chg = true; }
+      if (nt && nt !== nShow(m)) { gwBase(m); m.note = nSave(m, nt); chg = true; }
       if (mo !== (m.memo || '')) { gwBase(m); if (mo) m.memo = mo; else delete m.memo; chg = true; }
       if (ct !== (m.cat || '')) { if (ct) m.cat = ct; else delete m.cat; chg = true; }
       if (fv('rule') === 'yes' && ct && nt) { S.settings.catRules = S.settings.catRules || {}; if (S.settings.catRules[noteKey(nt)] !== ct) { S.settings.catRules[noteKey(nt)] = ct; chg = true; } }
