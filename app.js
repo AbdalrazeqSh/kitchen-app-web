@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.338';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.339';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4978,7 +4978,7 @@ function doWlEdit(id) {
 }
 /* تعديل دفعة مرتبطة برصيد: المبلغ ومن أي رصيد والتاريخ. الدفعتان (حساب العامل وحركة الرصيد) تُلغيان ويبقى سجلهما، وتُضاف دفعة بديلة مرتبطة بالطريقة نفسها */
 function openEditPay(m) {
-  openSh({ t: 'fEditPay', id: m.id }, { amt: String(m.wils || (m.cur === 'ils' ? m.amt : m.ils)), fund: m.h, src: m.cur === 'usd' ? 'usd' : 'ils', rate: m.rate ? String(m.rate) : '', dtxt: m.date });
+  openSh({ t: 'fEditPay', id: m.id }, { amt: String(m.wils || (m.cur === 'ils' ? m.amt : m.ils)), fund: m.h, note: m.note || '', memo: m.memo || '', cat: m.cat || '', src: m.cur === 'usd' ? 'usd' : 'ils', rate: m.rate ? String(m.rate) : '', dtxt: m.date });
 }
 function doEditPay(id) {
   var m = E.by(S.fm, id), e = m && E.by(S.wl, m.wl), w = m && wk(m.w); if (!m || !e || !w || m.void || e.void) return;
@@ -4986,7 +4986,7 @@ function doEditPay(id) {
   var n = E.wEntry(S, { date: d, w: w.id, kind: e.kind, amt: a, note: e.note }); if (e.cat) n.cat = e.cat; if (e.ph) n.ph = e.ph; n.ed = e.id;
   e.void = true; e.edTo = n.id;
   payFund(fid, w, a, '', 'راتب', num('rate'), n.id);
-  var nm = S.fm[S.fm.length - 1]; nm.note = m.note; nm.date = d; nm.ed = m.id; if (m.ph) nm.ph = m.ph; m.void = true; m.edTo = nm.id;
+  var nm = S.fm[S.fm.length - 1]; nm.note = cleanNote(fv('note')) || m.note; nm.date = d; nm.ed = m.id; var mo2 = cleanNote(fv('memo')); if (mo2) nm.memo = mo2; else delete nm.memo; if (fv('cat')) nm.cat = fv('cat'); if (m.ph) nm.ph = m.ph; m.void = true; m.edTo = nm.id;
   audit('تعديل دفعة ' + w.name + ': ' + money(e.amt) + ' ← ' + money(a) + ((fund(m.h) || {}).name !== f.name ? ' · من «' + (fund(m.h) || {}).name + '» إلى «' + f.name + '»' : '') + (d !== m.date ? ' · ' + dlabel(m.date) + ' ← ' + dlabel(d) : ''));
   shut(); mutated('حُفظ التعديل وبقيت الدفعة الأصلية ملغاة في السجل', function () { S.fm = S.fm.filter(function (x) { return x.id !== nm.id; }); S.wl = S.wl.filter(function (x) { return x.id !== n.id; }); m.void = false; delete m.edTo; e.void = false; delete e.edTo; save(); render(); });
 }
@@ -5026,7 +5026,7 @@ function finSheet(sh) {
     }
     case 'fEditPay': {
       m = E.by(S.fm, sh.id); var w2 = wk(m.w) || {}, fo2 = fund(fv('fund')) || fund(m.h), a2 = num('amt'), rt2 = num('rate'), fl3 = [];
-      var fa2 = fText('amt', 'المبلغ بالشيكل', '0', 'decimal'); fa2.fd = 'column'; fa2.ai = 'stretch'; fa2.gp = '6px'; fa2.lf = '0'; fa2.cw = '100%'; fl3.push(fa2);
+      fl3.push(fPair('amt', 'المبلغ ₪', 'note', 'البيان', '')); fl3.push(fText('memo', 'ملاحظة (اختياري)', '')); fl3.push(catChips('out', m));
       fl3.push(fSelect('fund', 'من أي رصيد', funds().map(function (x) { return [x.id, fName(x) + ' · ' + fBalAll(x)]; }), fo2.id));
       if (fo2.curs.length > 1) { ensureSrc(fo2); fl3.push(fSeg('src', 'يُصرف من', [['ils', 'الشيكل'], ['usd', 'الدولار']])); }
       if (hasCur(fo2, 'usd') && (fo2.curs.length < 2 || fv('src') === 'usd')) { if (fv('rate') === '' && lastRate()) A.form.rate = String(lastRate()); fl3.push(fText('rate', 'سعر الصرف (شيكل لكل دولار)', '3.2', 'decimal', 'ما يقابل المبلغ يُخصم من الدولار')); }
@@ -5034,7 +5034,7 @@ function finSheet(sh) {
       var pp2 = payPlan(fo2, a2, rt2);
       return { title: 'تعديل الدفعة', sub: w2.name + ' · ' + dlong(m.date) + ' · ' + money(m.wils || 0), fields: fl3,
         note: { text: (a2 > 0 && pp2.txt ? pp2.txt + '. ' : '') + 'الدفعة الأصلية تبقى في السجل ملغاة، وحساب العامل وكشفه يتبعان الدفعة الجديدة.', tone: 'info' },
-        ft: { label: 'حفظ التعديل', ok: a2 > 0 && pp2.ok && dayOk(), go: function () { doEditPay(m.id); } } };
+        ft: { label: 'حفظ التعديل', ok: a2 > 0 && pp2.ok && dayOk() && cleanNote(fv('note')).length > 0, go: function () { doEditPay(m.id); } } };
     }
     case 'fRev': { /* نافذة المراجعة: تصنيف + بيان + ملاحظة، الحفظ فوري مع كل تغيير، والتالي/السابق يكمل المشي (المالك 2026-11-30) */
       m = E.by(S.fm, sh.id); if (!m) return { title: '' };
