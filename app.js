@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.335';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.336';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1467,6 +1467,7 @@ function armCal() {
     .then(function () { return list.length ? LN().requestPermissions().then(function (p) { if (p.display === 'granted') return LN().schedule({ notifications: list }); }) : null; }).catch(function () {});
 }
 
+function calRuleOpen(r) { var hh = ['07:00','09:00','10:00','14:00','18:00'].indexOf(r.t) >= 0; openSh({ t: 'calRule', id: r.id }, { on: r.on ? 'yes' : 'no', dow: String(r.dow), dom: String(r.dom), rt0: hh ? r.t : 'other', rt: hh ? '' : r.t }); }
 function calSheet(sh) {
   var R = null, C = calS();
   switch (sh.t) {
@@ -1488,18 +1489,19 @@ function calSheet(sh) {
     case 'calEv': {
       var co = calOccs(-45, 120).filter(function (x) { return x.key === sh.key; })[0];
       if (!co) { R = { title: 'الموعد', rows: [], empty: 'لم يعد في النطاق' }; break; }
-      var cev = co.e, cr = [X({ title: 'الموعد', sub: co.t ? cTime(co.t) : 'طوال اليوم', tag: cLabel(co.off), tagTone: !co.done && co.off < 0 ? 'bad' : 'info' }),
-        X({ title: 'التكرار', tag: cev.kind === 'event' ? 'لا يتكرر' : cev.rep === 'd' ? 'يوميًا' : cev.rep === 'w' ? 'أسبوعيًا' : cev.rep === 'm' ? 'شهريًا' : 'لا يتكرر', tagTone: 'mute' }), X({ title: 'التنبيه', sub: calFires(cev, co.off).join(' ، ') || 'بلا تنبيه' })];
-      if (cev.kind === 'pay') { cr.push(X({ title: 'الاسم', tag: cev.party, tagTone: 'mute' })); if (cev.amt) cr.push(X({ title: cev.dir === 'in' ? 'قبض' : 'دفع', tag: money(cev.amt), tagTone: cev.dir === 'in' ? 'ok' : 'warn' })); cr.push(X({ icon: 'i-wallet', icTone: 'mute', title: 'تسجيل الدفعة نفسها', sub: 'من الأرصدة', chev: true, go: function () { open('funds'); } })); }
-      if (cev.note) cr.push(X({ title: 'ملاحظة', sub: cev.note }));
+      var cev = co.e, crule = co.auto ? C.rules.filter(function (r) { return r.id === cev.id; })[0] : null, csup = co.auto && !crule && cev.sid ? cev.sid : null,
+        ced2 = !co.auto ? function () { openSh({ t: 'calEdit', id: cev.id }, calForm(cev)); } : crule ? function () { calRuleOpen(crule); } : csup ? function () { shut(); open('supply', { sid: csup }); } : null, cr = [X({ title: 'الموعد', sub: co.t ? cTime(co.t) : 'طوال اليوم', tag: cLabel(co.off), tagTone: !co.done && co.off < 0 ? 'bad' : 'info', chev: !!ced2, go: ced2 }),
+        X({ title: 'التكرار', tag: cev.kind === 'event' ? 'لا يتكرر' : cev.rep === 'd' ? 'يوميًا' : cev.rep === 'w' ? 'أسبوعيًا' : cev.rep === 'm' ? 'شهريًا' : 'لا يتكرر', tagTone: 'mute', chev: !!ced2, go: ced2 }), X({ title: 'التنبيه', sub: calFires(cev, co.off).join(' ، ') || 'بلا تنبيه', chev: !!ced2, go: ced2 })];
+      if (cev.kind === 'pay') { cr.push(X({ title: 'الاسم', tag: cev.party, tagTone: 'mute', chev: !!ced2, go: ced2 })); if (cev.amt) cr.push(X({ title: cev.dir === 'in' ? 'قبض' : 'دفع', tag: money(cev.amt), tagTone: cev.dir === 'in' ? 'ok' : 'warn', chev: !!ced2, go: ced2 })); cr.push(X({ icon: 'i-wallet', icTone: 'mute', title: 'تسجيل الدفعة نفسها', sub: 'من الأرصدة', chev: true, go: function () { open('funds'); } })); }
+      if (cev.note) cr.push(X({ title: 'ملاحظة', sub: cev.note, chev: !!ced2, go: ced2 }));
       if (!co.auto) {
-        var pw = calWho(cev.who); cr.push(X({ title: 'يخص', tag: pw ? pw.name : '', tagTone: 'mute' }));
+        var pw = calWho(cev.who); cr.push(X({ title: 'يخص', tag: pw ? pw.name : '', tagTone: 'mute', chev: !!ced2, go: ced2 }));
         if (pw && smsNum(pw.phone)) cr.push(X({ icon: 'i-chat', icTone: 'info', title: 'إرسال رسالة بالمهمة', sub: pw.name, chev: true, go: function () { smsConfirm('worker', [pw.id], 'مرحبًا {الاسم}، تذكير: ' + cev.title + ' — ' + cLabel(co.off) + (co.t ? ' ' + cTime(co.t) : '') + (cev.note ? ' (' + cev.note + ')' : '')); } }));
         cr.push(X({ icon: 'i-pencil', icTone: 'mute', title: cev.kind === 'event' ? 'تعديل الحدث' : 'تعديل الموعد', chev: true, go: function () { openSh({ t: 'calEdit', id: cev.id }, calForm(cev)); } }));
         (cev.log || []).slice(0, 4).forEach(function (l) { cr.push(X({ title: l.what, sub: dlabel(l.date) })); });
         cr.push(X({ icon: 'i-lock', icTone: 'mute', title: cev.rep ? 'إيقاف التكرار' : cev.kind === 'event' ? 'إلغاء الحدث' : 'إلغاء الموعد', sub: 'يختفي من القائمة ويُحفظ ويمكن استعادته', chev: true, go: function () { doEvArch(cev.id, true); } }));
       } else {
-        cr.push(X({ icon: 'i-calendar', icTone: 'mute', title: 'موعد تلقائي', sub: 'يتولّد من «التنبيهات» ويمكن إيقافه أو تغيير يومه من هناك', chev: true, go: function () { openSh({ t: 'calNotif' }, {}); } }));
+        if (!crule) cr.push(X({ icon: 'i-calendar', icTone: 'mute', title: 'موعد تلقائي', chev: true, go: function () { openSh({ t: 'calNotif' }, {}); } }));
         if (cev.go) cr.push(X({ icon: 'i-doc', icTone: 'mute', title: 'فتح الصفحة المرتبطة', chev: true, go: function () { shut(); if (cev.sid) open('supply', { sid: cev.sid }); else if (cev.go === 'workers' || cev.go === 'stock') setState({ tab: cev.go, page: 'main' }); else open(cev.go); } }));
       }
       R = { title: cev.title, sub: cev.kind === 'event' ? 'حدث في الأجندة · ' + (co.off < 0 ? 'جرى' : 'قادم') : (co.done ? 'تمّ · ' : '') + (cev.kind === 'pay' ? 'موعد دفعة' : cev.kind === 'order' ? 'موعد تسليم' : co.auto ? 'تلقائي' : 'مهمة'), rows: cr,
@@ -1512,7 +1514,7 @@ function calSheet(sh) {
         X({ icon: 'i-alert', icTone: cs2.on ? 'ok' : 'warn', title: 'إشعارات التطبيق', sub: cs2.on ? 'تصل حتى والتطبيق مغلق ودون إنترنت' : 'متوقفة: لن يصلك أي تنبيه', tag: cs2.on ? 'تعمل' : 'متوقفة', tagTone: cs2.on ? 'ok' : 'warn', chev: true, go: function () { doCalSet('on', !cs2.on); } }),
         X({ icon: 'i-clock', icTone: 'info', title: 'الملخص الصباحي', sub: cs2.sum ? 'إشعار واحد الساعة ' + cTime(cs2.sum) + ' بمواعيد اليوم والمتأخرة' : 'متوقف', tag: cs2.sum ? cTime(cs2.sum) : 'متوقف', tagTone: cs2.sum ? 'info' : 'mute', chev: true, go: function () { var l = ['07:30', '08:00', '06:30', '']; doCalSet('sum', l[(l.indexOf(cs2.sum) + 1) % l.length]); } }),
         X({ icon: 'i-clock', icTone: 'mute', title: 'وقت المواعيد بلا ساعة', sub: 'ينبّه فيه إن لم تحدد وقتًا للموعد', tag: cTime(cs2.defT), tagTone: 'mute', chev: true, go: function () { var l = ['08:00', '09:00', '07:00']; doCalSet('defT', l[(l.indexOf(cs2.defT) + 1) % l.length]); } })];
-      var rr = C.rules.map(function (r) { return X({ icon: 'i-calendar', icTone: r.on ? 'info' : 'mute', title: r.name, sub: (r.per === 'w' ? 'كل ' + CAL_DN[r.dow] : 'يوم ' + r.dom + ' من كل شهر') + ' · ' + cTime(r.t), tag: r.on ? 'يعمل' : 'متوقف', tagTone: r.on ? 'ok' : 'mute', chev: true, go: function () { openSh({ t: 'calRule', id: r.id }, { on: r.on ? 'yes' : 'no', dow: String(r.dow), dom: String(r.dom), rt0: ['07:00','09:00','10:00','14:00','18:00'].indexOf(r.t) >= 0 ? r.t : 'other', rt: ['07:00','09:00','10:00','14:00','18:00'].indexOf(r.t) >= 0 ? '' : r.t }); } }); });
+      var rr = C.rules.map(function (r) { return X({ icon: 'i-calendar', icTone: r.on ? 'info' : 'mute', title: r.name, sub: (r.per === 'w' ? 'كل ' + CAL_DN[r.dow] : 'يوم ' + r.dom + ' من كل شهر') + ' · ' + cTime(r.t), tag: r.on ? 'يعمل' : 'متوقف', tagTone: r.on ? 'ok' : 'mute', chev: true, go: function () { calRuleOpen(r); } }); });
       var arc = C.ev.filter(function (e) { return e.arch; }).map(function (e) { return X({ icon: 'i-lock', icTone: 'mute', title: e.title, sub: 'موقوف', tag: 'استعادة', tagTone: 'info', chev: true, go: function () { doEvArch(e.id, false); } }); });
       R = { title: 'التنبيهات', sub: 'تُجدوَل على جهازك، فلا تحتاج إنترنت', rows: nr.concat(rr).concat(arc), note: { text: 'الصفوف الأولى للإعدادات، والتالية مواعيد تلقائية تتولّد كل أسبوع أو شهر (اضغط للتعديل). المواعيد الموقوفة في الأسفل ويمكن استعادتها.', tone: 'info' } };
       break;
@@ -7479,7 +7481,7 @@ function shDesc() {
           var li = item(ln.item);
           var pkb = packTxt(li, ln.qty), srcb = Object.keys(ln.src || {}).length > 1 ? srcTxt(ln) : (LSHORT[Object.keys(ln.src || {})[0]] || '');
           var base = ln.extra && rec(b.recipe) ? 'مضاف لهذا اليوم' : ln.planned != null ? 'حسب الوصفة ' + qtyU(ln.planned, li.unit) : '';
-          return X({ title: li.name, sub: [ln.dev ? 'يختلف عن الوصفة' : '', srcb, base].filter(Boolean).join(' · '), end: qtyU(ln.qty, li.unit), endSub: pkb, endTone: ln.planned != null && Math.abs(ln.planned - ln.qty) > 0.0001 ? 'warn' : '' });
+          return X({ title: li.name, sub: [ln.dev ? 'يختلف عن الوصفة' : '', srcb, base].filter(Boolean).join(' · '), end: qtyU(ln.qty, li.unit), endSub: pkb, endTone: ln.planned != null && Math.abs(ln.planned - ln.qty) > 0.0001 ? 'warn' : '', chev: canEdit, go: canEdit ? function () { startEdit(b); } : undefined });
         }),
         note: { text: b.void ? 'طبخة ملغاة: أُعيدت موادها إلى المخزن وبقي سجلها.' : (b.done === false ? 'الكميات الفعلية لم تُؤكَّد؛ المخصوم من المخزن هو حسب الوصفة. ' : b.done ? 'الكميات الفعلية مؤكدة. ' : '') + (costFree ? 'مواد عينية بلا تكلفة عليك.' : 'التكلفة ' + money(b.cost || 0) + ' بسعر يوم الطبخة.') + (b.edits ? ' عُدّلت ' + pl(b.edits, 'مرة', 'مرتين', 'مرات') + '.' : ''), tone: b.void ? 'warn' : unc ? 'warn' : 'ok' },
         ft: unc ? { label: 'تأكيد الكميات كما هي', ok: true, go: function () { doConfirmBatch(b.id); } } : canEdit ? { label: 'تعديل الكميات', ok: true, go: function () { startEdit(b); } } : { label: 'إغلاق', ok: true, go: function () { shut(); } },
@@ -7494,11 +7496,11 @@ function shDesc() {
       }
       var nLines = R.rows.length; /* أصناف الطبخة أولًا، ثم المحذوف والحقول المخصصة، ثم بنود التكلفة والإجمالي في الآخر */
       if (b.kind === 'external' && !b.void && (!costFree || b.pm === 'lump' || (b.xl || []).length)) {
-        if (b.pm === 'lump') R.rows.push(X({ title: 'التسعير بسعر القدر', sub: b.pots + ' × ' + money(b.lump), tag: money(b.cost || 0), tagTone: 'info' }));
-        else if ((b.xl || []).length) { R.rows.push(X({ subt: true, title: 'تكلفة المواد', tag: costFree ? 'عيني' : money(b.matCost != null ? b.matCost : b.cost || 0), tagTone: 'mute' })); (b.xl || []).forEach(function (x) { R.rows.push(X({ title: x.k, sub: x.note, tag: money(x.amt), tagTone: 'info' })); }); }
+        if (b.pm === 'lump') R.rows.push(X({ title: 'التسعير بسعر القدر', sub: b.pots + ' × ' + money(b.lump), tag: money(b.cost || 0), tagTone: 'info', chev: true, go: function () { fixOpen(b); } }));
+        else if ((b.xl || []).length) { R.rows.push(X({ subt: true, title: 'تكلفة المواد', tag: costFree ? 'عيني' : money(b.matCost != null ? b.matCost : b.cost || 0), tagTone: 'mute' })); (b.xl || []).forEach(function (x) { R.rows.push(X({ title: x.k, sub: x.note, tag: money(x.amt), tagTone: 'info', chev: true, go: function () { fixOpen(b); } })); }); }
         if (b.pm === 'lump' || (b.xl || []).length) R.rows.push(X({ total: true, title: 'تكلفة الطبخة', tag: money(b.cost || 0), tagTone: 'ok' })); /* صف الإجمالي يتميز دائمًا (قاعدة total) */
       }
-      if (b.kind === 'external' && b.inst && b.agreed != null && !b.void) R.rows.push(X({ total: true, title: 'المتفق عليه', sub: 'الفرق عن التكلفة ' + (b.agreed - (b.cost || 0) >= 0 ? '+' : '−') + money(Math.abs(r2(b.agreed - (b.cost || 0)))), tag: money(b.agreed), tagTone: 'ok' })); /* الفرق لي وحدي: لا يدخل أي مخرج */
+      if (b.kind === 'external' && b.inst && b.agreed != null && !b.void) R.rows.push(X({ total: true, chev: true, go: function () { openSh({ t: 'agreed', id: b.id }, { ag: String(b.agreed) }); }, title: 'المتفق عليه', sub: 'الفرق عن التكلفة ' + (b.agreed - (b.cost || 0) >= 0 ? '+' : '−') + money(Math.abs(r2(b.agreed - (b.cost || 0)))), tag: money(b.agreed), tagTone: 'ok' })); /* الفرق لي وحدي: لا يدخل أي مخرج */
       var tail = [];
       (S.fields || []).forEach(function (f) { var v = (b.cf || {})[f.id]; if (v !== undefined && v !== '') tail.push(X({ title: f.name, sub: 'حقل مخصص', tag: String(v), tagTone: 'mute' })); });
       (b.gone || []).forEach(function (gid) { if (item(gid)) tail.push(X({ title: item(gid).name, sub: 'أُزيل من هذه الطبخة', tag: 'أُزيل', tagTone: 'mute' })); });
