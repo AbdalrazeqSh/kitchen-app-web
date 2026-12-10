@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.337';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.338';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -367,7 +367,7 @@ function fixShape(n) { n.settings = n.settings || {}; ARR_DEF.forEach(function (
 /* الترحيلات مرقّمة وتعمل عند كل تحميل وعند كل استعادة؛ كل ترحيل يحمل علامته فلا يُكرَّر */
 function runMigrations() {
   fixShape(S);
-  migrate(); migrate2(); migrate3(); migrate4(); migrate5(); migrate6(); migrateMenu(); migrateMenu2(); migrateMenu3(); migrateMenu4(); migrateDistTot(); E.wInit(S);
+  migrate(); migrate2(); migrate3(); migrate4(); migrate5(); migrate6(); migrateMenu(); migrateMenu2(); migrateMenu3(); migrateMenu4(); migrateDistTot(); if (typeof lkFix === 'function') lkFix(); E.wInit(S);
   if ((S.v || 0) < SCHEMA) { S.v = SCHEMA; save(); }
 }
 
@@ -2303,11 +2303,14 @@ function doUnmarkXfer(id) {
   mutated('أُلغي التحويل وبقيت الحركة ناقصًا من رصيدها', function () { m.x = true; m.xl = true; if (p) { m.pair = p.id; p.void = false; } save(); render(); });
 }
 /* ربط حركة ناقص قائمة بعامل كدفعة راتب (المالك 2026-12-10: عكس المعتاد؛ استعمال نادر فأيقونة صغيرة آخر الإجراءات لا تُقيَّد بالتصنيف لأن الخطأ في التصنيف سببها): تبقى الحركة في رصيدها كما هي (تاريخ ومبلغ ورصيد) وتُكتب دفعة في حساب العامل بالتاريخ نفسه؛ «إلغاء الربط» تعيدها حركة عادية */
+/* بيان حركة مربوطة بعامل: لا يتكرر الاسم إن كان البيان هو الاسم أو يحتويه (المالك 2026-12-10: «حميدا — حميدا») */
+function lkNote(was, name) { was = String(was || '').trim(); if (!was || was.indexOf(name) >= 0) return 'راتب ' + (was || name); if (name.indexOf(was) >= 0) return 'راتب ' + name; return 'راتب ' + name + ' — ' + was; }
+function lkFix() { (S.fm || []).forEach(function (m) { if (m.lk && !m.void && m.noteWas != null) { var w = wk(m.w); if (w) m.note = lkNote(m.noteWas, w.name); } }); }
 function lkOk(m) { return xtOk(m) && ilsOf(m) > 0; }
 function doLinkWorker(id, wid) {
   var m = E.by(S.fm, id), w = wk(wid); if (!lkOk(m) || !w) return;
   var a = ilsOf(m), we = E.wEntry(S, { date: m.date, w: w.id, kind: 'pay', amt: a, note: m.note || '' });
-  m.noteWas = m.note || ''; m.catWas2 = m.cat || ''; m.w = w.id; m.wl = we.id; m.wils = a; m.note = 'راتب ' + w.name + (m.note ? ' — ' + m.note : ''); m.cat = 'pay'; m.lk = true;
+  m.noteWas = m.note || ''; m.catWas2 = m.cat || ''; m.w = w.id; m.wl = we.id; m.wils = a; m.note = lkNote(m.note, w.name); m.cat = 'pay'; m.lk = true;
   audit('ربط دفعة ' + fTxt(m.cur, m.amt) + ' بالعامل ' + w.name + ' كراتب'); shut();
   mutated('رُبطت بحساب ' + w.name + ' كدفعة راتب', function () { we.void = true; undoLk(m); save(); render(); });
 }
