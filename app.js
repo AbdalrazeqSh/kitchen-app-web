@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.336';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.337';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2454,7 +2454,7 @@ function moneySheet(sh) {
       }
       /* تغيير مصدر الخصم (شيكل ↔ دولار) تصحيح نادر: يبقى مخفيًا خلف أيقونة ولا يُعرض سعر الصرف إلا إذا طلبه المستخدم */
       if (!m.void && reSrcOk(m) && fv('resrc') !== '1') { R.acts = (R.acts || []).concat([X({ title: m.cur === 'ils' ? 'خصم من الدولار' : 'إرجاع للشيكل', icon: 'i-wallet', go: function () { fset('resrc', '1'); } })]); }
-      if (lkOk(m) && fv('resrc') !== '1' && fv('asx') !== '1' && fv('lkw') !== '1') R.acts = (R.acts || []).concat([X({ title: 'ربط بعامل', icon: 'i-userPlus', go: function () { fset('lkw', '1'); } })]);
+      if (lkOk(m) && !m.lk && fv('resrc') !== '1' && fv('asx') !== '1' && fv('lkw') !== '1') R.ft3 = { label: 'ربط بعامل', icon: 'i-userPlus', go: function () { fset('lkw', '1'); } };
       if (reSrcOk(m) && fv('resrc') === '1') {
         var toU = m.cur === 'ils', rt2 = num('rate');
         if (toU) { if (fv('rate') === '' && lastRate()) A.form.rate = String(lastRate()); R.fields = [fText('rate', 'سعر الصرف (شيكل لكل دولار)', '3.2', 'decimal', 'يُخصم ما يقابل ' + money(m.amt) + ' من الدولار، ويعود رصيد الشيكل.')]; }
@@ -8093,7 +8093,7 @@ function shell() {
     shHasNote: !!nt, shNote: nt ? nt.text : '', shNoteBg: ntn[0], shNoteFg: ntn[1],
     shHasFooter: !!sft, shFtLabel: sft ? sft.label : '', shFtDisabled: sft ? !sft.ok : false, shFtBg: sft && sft.ok ? (tn ? tn.line : (DESTR.test(sft.label) ? '#B3261E' : '#14563A')) : '#D9DDD8', shFtFg: sft && sft.ok ? '#FFFFFF' : '#4A544F',
     shFtGo: sft ? (sft.ok ? sft.go : function () { say(sft.hint || req); }) : noop,
-    shHasFt3: !!f.ft3, shFt3Label: f.ft3 ? f.ft3.label : '', shFt3Go: f.ft3 ? f.ft3.go : noop, shHasFt2: !!f.ft2, shFt2Label: f.ft2 ? f.ft2.label : '', shFt2Go: f.ft2 ? f.ft2.go : noop,
+    shHasFt3: !!f.ft3, shFt3Label: f.ft3 ? (f.ft3.icon ? '' : f.ft3.label) : '', shFt3Icon: f.ft3 && f.ft3.icon || 'i-x', shFt3IcD: f.ft3 && f.ft3.icon ? 'block' : 'none', shFt3Aria: f.ft3 ? f.ft3.label : '', shFt3W: f.ft3 && f.ft3.icon ? '52px' : '0', shFt3Px: f.ft3 && f.ft3.icon ? '0' : '14px', shFt3Fg: f.ft3 && f.ft3.icon ? '#5B6660' : '#1B2421', shFt3Go: f.ft3 ? f.ft3.go : noop, shHasFt2: !!f.ft2, shFt2Label: f.ft2 ? f.ft2.label : '', shFt2Go: f.ft2 ? f.ft2.go : noop,
     toastOn: !!s.toast, toast: s.toast, hasUndo: !!s.hasUndo, doUndo: doUndo, toastBottom: pg === 'main' ? 84 : ft ? 92 : 20
   };
 }
