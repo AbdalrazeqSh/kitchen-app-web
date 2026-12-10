@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.332';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.333';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -532,7 +532,7 @@ function openSh(sh, form) {
   if (A.hasUndo) { TK++; UNDO = null; A.toast = ''; A.hasUndo = false; } // فتح شاشة جديدة يُنهي فرصة التراجع كي لا يغطي الإشعار الأزرار
   setState({ sh: sh, q: '', form: form || {} });
 }
-var DETAIL_SH = { fView: 1, bview: 1, planView: 1, supLine: 1, item: 1, recEdit: 1, pdist: 1 };
+var DETAIL_SH = { fView: 1, bview: 1, planView: 1, supLine: 1, item: 1, recEdit: 1, pdist: 1, distAll: 1, distMx: 1 };
 function shDone() { var top = SHS[SHS.length - 1]; if (top && DETAIL_SH[top.sh.t]) { SHS.pop(); setState({ sh: top.sh, form: top.form, q: '' }); } else shut(); }
 function shut() { SHS = []; setState({ sh: null, q: '', form: {} }); }
 function fv(k) { var v = A.form[k]; return v == null ? '' : v; }
@@ -1766,14 +1766,45 @@ function benQa(g) {
 /* ضغط «الموزّع N من M» في شاشة اليوم: توزيع الطبخة مباشرة إن كانت واحدة، وإلا قائمة الطبخات (ظ188) */
 function distOpenToday(list) {
   if (list.length === 1) { openSh({ t: 'dist', id: list[0].id }, distForm(list[0])); return; }
-  qa('توزيع القدور', 'اختر الطبخة', list.map(function (b) { return [batchName(b) + ' · ' + fmt(b.pots || 0) + ' قدر', 'i-pot', function () { openSh({ t: 'dist', id: b.id }, distForm(b)); }]; }));
+  var ids = list.map(function (b) { return b.id; });
+  if (list.length === 2) { var f = {}; list.forEach(function (b, i) { bens().forEach(function (g) { f['m' + i + '_' + g.id] = (b.dist || {})[g.id] ? String(b.dist[g.id]) : ''; }); }); openSh({ t: 'distMx', ids: ids }, f); return; }
+  openSh({ t: 'distAll', ids: ids }, {});
+}
+/* جدول واحد لطبختين: صف لكل مخيم وعمود لكل طبخة، ويبقى كل عمود في عنوانه، وحفظ واحد */
+function distMxCalc(bs) { return bs.map(function (b, i) { var lk = (distLinks()[b.id] || []).reduce(function (a, x) { return a + x.pots; }, 0), t = r2(bens().reduce(function (a, g) { return a + num('m' + i + '_' + g.id); }, 0) + lk); return { b: b, t: t, left: r2((b.pots || 0) - t) }; }); }
+function distMxFields(bs) {
+  var cs = distMxCalc(bs), cap = function (c) { return batchName(c.b) + ' · ' + (c.left < 0 ? 'زيادة ' + fmt(-c.left) : 'يبقى ' + fmt(c.left)); };
+  return bens().map(function (g, i) {
+    var f = fPair('m0_' + g.id, cap(cs[0]), 'm1_' + g.id, cap(cs[1]), '0', true);
+    f.label = g.name; f.lbd = 'flex'; f.lf = '1'; f.cw = '92px'; f.ifs = '16px'; f.sideFs = '16px'; f.ph = '0'; f.mb = '-4px'; var ck = 'distMx:' + g.id, on = !!dchkGet()[ck]; f.did = g.id; f.hasChk = true; f.chkGo = function () { dchkToggle(ck); }; f.chkBd = on ? '#14563A' : '#B5BDB8'; f.chkBg = on ? '#14563A' : '#fff'; f.chkOp = on ? 1 : 0; f.lbMin = '44px'; f.lbFs = '15px'; f.lbCur = 'pointer'; f.lbDec = 'underline'; f.lbGo = function () { distBenQa(g); };
+    f.hasCap = i === 0; f.capSp = true; f.gp = '8px'; f.sideTa = 'center'; f.ta = 'center'; f.ibg = '#fff'; f.ibd = 'rgba(27,36,33,.22)'; f.ifw = '400';
+    return f;
+  });
+}
+function doSetDistMx(ids) {
+  ids.forEach(function (id, i) { var b = E.by(S.batches, id), vals = {}; bens().forEach(function (g) { var v = num('m' + i + '_' + g.id); if (v > 0) vals[g.id] = v; }); b.dist = vals; delete b.distTot; audit('توزيع قدور «' + batchName(b) + '» على المستفيدين'); });
+  shut(); mutated('حُفظ توزيع القدور');
+}
+/* نافذة واحدة لتوزيع كل طبخات اليوم: رأس لكل طبخة (الموزّع من قدورها) وتحته مخيماتها بقدورها؛ الضغط يفتح تعديل توزيع تلك الطبخة */
+function distAllRows(ids) {
+  var rows = [];
+  ids.forEach(function (id) {
+    var b = E.by(S.batches, id); if (!b || b.void) return;
+    var o = b.dist || {}, lk = (distLinks()[b.id] || []).reduce(function (a, x) { return a + x.pots; }, 0), tot = r2(Object.keys(o).reduce(function (a, k) { return a + (+o[k] || 0); }, 0) + lk), left = r2((b.pots || 0) - tot);
+    var open = function () { openSh({ t: 'dist', id: b.id }, distForm(b)); };
+    rows.push(X({ par: true, icon: 'i-pot', icTone: left > 0 ? 'warn' : 'ok', title: batchName(b), sub: 'الموزّع ' + fmt(tot) + ' من ' + fmt(b.pots || 0) + ' قدر', tag: left > 0 ? 'يبقى ' + fmt(left) : 'تمّ', tagTone: left > 0 ? 'warn' : 'ok', chev: true, go: open }));
+    var any = false;
+    bens().forEach(function (g) { if (+o[g.id] > 0) { any = true; rows.push(X({ kid: true, icon: 'i-users', icTone: 'mute', title: g.name, tag: fmt(o[g.id]) + ' قدر', tagTone: 'mute', chev: true, go: open })); } });
+    if (!any) rows.push(X({ kid: true, icon: 'i-users', icTone: 'mute', title: 'لا توزيع بعد', chev: true, go: open }));
+  });
+  return rows;
 }
 function benOpenMap(g) { window.open(benMapUrl(g), '_blank'); }
 /* بيانات المخيم نصًا للمشاركة (بلا ملاحظاتي الداخلية) */
 function benShareText(g) { var L = [g.name]; if (g.rep) L.push('المندوب: ' + g.rep); if (g.phone) L.push('الهاتف: ' + g.phone); if (g.addr) L.push('العنوان: ' + g.addr); if (g.loc || g.addr) L.push('الموقع: ' + benMapUrl(g)); if (g.fam) L.push('عدد الأسر: ' + g.fam); return L.join('\n'); }
 function doSetDist(bid) {
   var b = E.by(S.batches, bid), vals = {}; bens().forEach(function (g) { var v = num('d_' + g.id); if (v > 0) vals[g.id] = v; });
-  b.dist = vals; delete b.distTot; audit('توزيع قدور «' + batchName(b) + '» على المستفيدين'); shut(); mutated('حُفظ توزيع القدور');
+  b.dist = vals; delete b.distTot; audit('توزيع قدور «' + batchName(b) + '» على المستفيدين'); shDone(); mutated('حُفظ توزيع القدور');
 }
 function doDistDay(eid) {
   S.dist = S.dist || []; var o = { ben: fv('ben'), pots: num('pots'), dish: fv('dish') || '' };
@@ -1811,6 +1842,15 @@ function daySheet(sh) {
         fields: distEditFields(sh, function (g) { return [fText('d_' + g.id, g.name, '0', 'decimal')]; }, function (id) { A.form['d_' + id] = ''; }, db.date, function (id) { return 'd_' + id; }),
         note: { text: dtot + dlk > db.pots ? 'المجموع ' + fmt(r2(dtot + dlk)) + ' أكبر من قدور الطبخة (' + fmt(db.pots) + ')' : 'الموزّع ' + fmt(r2(dtot + dlk)) + ' من ' + fmt(db.pots) + (dlk ? ' (منها ' + fmt(dlk) + ' سُجّلت من «توزيع القدور» في اليوم)' : '') + (dtot + dlk < db.pots ? ' · يبقى ' + fmt(r2(db.pots - dtot - dlk)) + ' غير موزّع' : ' · موزّعة كلها'), tone: dtot + dlk > db.pots ? 'warn' : dtot + dlk === db.pots ? 'ok' : 'info' },
         ft: { label: 'حفظ التوزيع', ok: dtot + dlk <= db.pots, go: function () { doSetDist(db.id); } } };
+      break;
+    }
+    case 'distMx': {
+      var mbs = (sh.ids || []).map(function (id) { return E.by(S.batches, id); }), mcs = distMxCalc(mbs), mok = mcs.every(function (c) { return c.left >= 0; });
+      R = { title: 'توزيع القدور', fields: distMxFields(mbs), ft: { label: 'حفظ التوزيع', ok: mok, go: function () { doSetDistMx(sh.ids); } } };
+      break;
+    }
+    case 'distAll': {
+      R = { title: 'توزيع القدور', rows: distAllRows(sh.ids || []) };
       break;
     }
     case 'distDay': {
