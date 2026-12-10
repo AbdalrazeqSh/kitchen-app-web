@@ -32,8 +32,8 @@ function X(o) {
     label: o.label || '', value: o.value == null ? '' : String(o.value), value2: o.value2 == null ? '' : String(o.value2), hasV2: o.value2 != null && o.value2 !== '',
     on: on, count: o.count == null ? '' : String(o.count), hasCount: o.count != null && o.count !== 0,
     segBg: on ? (KIND_ID[o.kind] ? KIND_ID[o.kind].bg : UI.hue.bg) : 'transparent', segFg: on ? (KIND_ID[o.kind] ? KIND_ID[o.kind].fg : UI.hue.fg) : '#46504B', segSh: on ? (KIND_ID[o.kind] ? '0 1px 3px rgba(0,0,0,.14), inset 0 -3px 0 ' + KIND_ID[o.kind].ln : '0 1px 3px rgba(0,0,0,.14), inset 0 -3px 0 ' + UI.hue.ln) : 'none',
-    bg: on ? (SOL[o.selTone] || SOL.ok) : (tn ? tn[0] : '#FFFFFF'), fg: on ? '#FFFFFF' : (tn ? tn[1] : '#1B2421'),
-    bd: on ? (SOL[o.selTone] || SOL.ok) : (tn ? tn[1] : 'rgba(27,36,33,.22)')
+    bg: o.addBtn ? '#E3F3EA' : on ? (SOL[o.selTone] || SOL.ok) : (tn ? tn[0] : '#FFFFFF'), fg: o.addBtn ? '#14563A' : on ? '#FFFFFF' : (tn ? tn[1] : '#1B2421'),
+    bd: o.addBtn ? '#E3F3EA' : on ? (SOL[o.selTone] || SOL.ok) : (tn ? tn[1] : 'rgba(27,36,33,.22)')
   };
 }
 /* قاعدة عامة لكل قائمة صفوف في التطبيق: لا تُعرض أكثر من ROW_CAP صفًا؛ الباقي خلف «عرض N أخرى». تُطبَّق هنا مرة واحدة فتشمل كل الشاشات الحالية والقادمة. الاستثناء الصريح: all:true. */
