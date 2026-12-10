@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.340';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.341';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2153,7 +2153,7 @@ function openMove(fid, dir) { openSh({ t: 'fMove' }, { fund: fid || defFund(), d
 /* نوع الحركة (راتب، سلفة، مكافأة...) غمامة ملوّنة قبل البيان، فلا يُقرأ كأنه جزء من اسم الشخص: «سلفة» + «حمود المجايدة» */
 /* في كشف الحساب والقوائم المالية كل الأنواع بلون غمامة واحد (رمادي): التلوين حسب المعنى مكانه أقسام العمال فقط */
 function moveParts(m) {
-  var n = m.note || '', mm = /^(راتب|سلفة|مكافأة|إضافة|دفعة نقدية|دفعة|تسوية|خصم|مخالفة|شراء للمطبخ)\s+(.+)$/.exec(n);
+  var n = m.note || '', mm = (m.w || m.wl || m.dir === 'out') ? /^(راتب|سلفة|مكافأة|إضافة|دفعة نقدية|دفعة|تسوية|خصم|مخالفة|شراء للمطبخ)\s+(.+)$/.exec(n) : null; /* الغمامة من نوع الحركة الفعلي لا من أول كلمة في النص: الوارد لا يحمل «راتب» (المالك 2026-12-10) */
   return mm ? { kind: /^دفعة/.test(mm[1]) ? 'راتب' : mm[1], tone: 'mute', title: mm[2] } : { kind: '', tone: 'mute', title: n || (m.dir === 'in' ? 'وارد' : 'ناقص') };
 }
 function moveRowX(m, withFund, mini, ids) { /* ids: وضع المراجعة: الغمامة هي التصنيف والضغط يفتح نافذة المراجعة بقائمة المشي */
