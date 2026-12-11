@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.344';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.345';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3879,7 +3879,8 @@ function searchRows(q) {
   movesDesc(fmOn()).slice(0, 600).forEach(function (m) {
     var f0 = fund(m.h), amt = String(m.amt), nm = [nShow(m), m.memo || '', catName(catOf(m)), f0 ? f0.name : '', ((m.parts || []).map(function (x) { return x.t; }).join(' '))];
     if (/^[0-9.,\u0660-\u0669]+$/.test(q.trim())) nm.push(amt, fmt(m.amt));
-    add('m', nm, moveRowX(m, true));
+    var mp = moveParts(m), cv = m.cur === 'usd' && m.ils > 0;
+    add('m', nm, X({ icon: m.x ? 'i-send' : m.dir === 'in' ? 'i-plus' : 'i-minus', icTone: m.x ? 'info' : m.dir === 'in' ? 'ok' : 'bad', title: mp.title, sub: joinSub(f0 ? fName(f0) : '', m.x ? 'تحويل' : mp.kind, dlabel(m.date)), memo: [m.memo, mpTxt(m)].filter(Boolean).join(' · '), end: sg(m.dir, cv ? money(m.ils) : fTxt(m.cur, m.amt)), endSub: cv ? usdTxt(m.amt) : '', endTone: m.dir === 'in' ? 'ok' : 'bad', chev: true, go: searchGo(function () { open('funds'); openSh({ t: 'fView', id: m.id }); }), lp: function () { moveQa(m); } }));
   });
   instsOf(true).forEach(function (i) { add('n', [i.name, i.occ || ''], row(i.name, i.occ || 'مبادرة', 'مبادرة', function () { open('main', { tab: 'kitchen', kk: 'external' }); openSh({ t: 'init', id: i.id }); }, 'i-heart', function () { instQa(i, true); })); });
   instsOf(false).forEach(function (i) { add('n', [i.name], row(i.name, 'طبخ خارجي', 'مؤسسة', function () { open('main', { tab: 'kitchen', kk: 'external' }); }, 'i-truck', function () { instQa(i, false); })); });
