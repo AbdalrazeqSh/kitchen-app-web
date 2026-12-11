@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.343';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.344';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3853,7 +3853,7 @@ function searchPages() {
 }
 function searchRows(q) {
   var nq = norm(q), hits = []; if (!nq) return [];
-  var tb = { workers: 'w', stock: 'i', kitchen: 'r' }[A.tab] || '';
+  var tb = A.page === 'funds' || A.page === 'fund' ? 'm' : ({ workers: 'w', stock: 'i', kitchen: 'r' }[A.tab] || '');
   var score = function (names) {
     var best = null;
     names.forEach(function (nm) {
@@ -3875,6 +3875,12 @@ function searchRows(q) {
   S.batches.filter(function (b) { return !b.void; }).slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 40).forEach(function (b) {
     add('b', [batchName(b)], row(batchName(b), dlabel(b.date) + ' · ' + (KN[b.kind] || '') + ' · ' + pl(b.pots || 0, 'قدر واحد', 'قدران', 'قدور'), 'طبخة', function () { open('main', { tab: 'kitchen' }); openSh({ t: 'bview', id: b.id }); }, 'i-pot', function () { batchQa(b); }));
   });
+  /* الحركات المالية: البيان، الملاحظة، التصنيف، الرصيد، المبلغ، التفصيل (المالك 2026-12-11)؛ الأحدث أولًا ومن شاشة الأرصدة تتقدّم */
+  movesDesc(fmOn()).slice(0, 600).forEach(function (m) {
+    var f0 = fund(m.h), amt = String(m.amt), nm = [nShow(m), m.memo || '', catName(catOf(m)), f0 ? f0.name : '', ((m.parts || []).map(function (x) { return x.t; }).join(' '))];
+    if (/^[0-9.,\u0660-\u0669]+$/.test(q.trim())) nm.push(amt, fmt(m.amt));
+    add('m', nm, moveRowX(m, true));
+  });
   instsOf(true).forEach(function (i) { add('n', [i.name, i.occ || ''], row(i.name, i.occ || 'مبادرة', 'مبادرة', function () { open('main', { tab: 'kitchen', kk: 'external' }); openSh({ t: 'init', id: i.id }); }, 'i-heart', function () { instQa(i, true); })); });
   instsOf(false).forEach(function (i) { add('n', [i.name], row(i.name, 'طبخ خارجي', 'مؤسسة', function () { open('main', { tab: 'kitchen', kk: 'external' }); }, 'i-truck', function () { instQa(i, false); })); });
   AA().forEach(function (a) { add('a', [a.name, a.cat || ''], row(a.name, (a.cat || 'موجودات') + ' · ' + a.loc, 'موجود', function () { open('assets'); openSh({ t: 'asset', id: a.id }); }, 'i-box', function () { assetQa(a); })); });
@@ -3886,7 +3892,7 @@ function searchRows(q) {
 }
 function searchSheet() {
   var sq = (A.q || '').trim(), srows = sq ? searchRows(sq) : searchCmds().map(function (c) { return X({ icon: 'i-check', icTone: 'mute', title: c[0], sub: c[1], tag: 'أمر', tagTone: 'mute', chev: true, go: searchGo(c[3]) }); });
-  return { title: 'بحث', sub: sq ? '' : 'اكتب جزءًا من الاسم، أو اختر أمرًا سريعًا', search: 'صنف، وصفة، عامل، أمر…', rows: srows.slice(0, 14), empty: sq && !srows.length ? 'لا نتيجة لـ «' + sq + '»' : '' };
+  return { title: 'بحث', sub: sq ? '' : 'اكتب جزءًا من الاسم، أو اختر أمرًا سريعًا', search: 'صنف، عامل، حركة، أمر…', rows: srows.slice(0, 25), empty: sq && !srows.length ? 'لا نتيجة لـ «' + sq + '»' : '' };
 }
 
 /* ===== 02r-reports.js ===== */
