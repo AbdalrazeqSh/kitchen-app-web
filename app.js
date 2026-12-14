@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.349';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.350';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2443,6 +2443,9 @@ function moneySheet(sh) {
         if (fv('photo')) R.ft = { label: 'حفظ الصورة', ok: true, go: function () { var pid = phTake(); if (pid) { m.ph = pid; audit('أُرفقت صورة بحركة «' + (m.note || '') + '»'); } shut(); mutated('أُرفقت الصورة بالحركة'); } };
       }
       if (xtOk(m) && fv('resrc') !== '1' && fv('asx') !== '1') R.acts = (R.acts || []).concat([X({ title: 'تحويل إلى رصيد', icon: 'i-send', go: function () { fset('asx', '1'); } })]);
+      if (saleMarkOk(m) && fv('resrc') !== '1' && fv('asx') !== '1' && fv('lkw') !== '1') R.acts = (R.acts || []).concat([X({ title: 'تعريف كبيع', icon: 'i-wallet', go: function () { openSh({ t: 'saleMark', id: m.id }, { mbuyer: '', mdesc: cleanNote(nShow(m)) }); } })]);
+      var sl0 = m.sale ? E.by(salesAll(), m.sale) : null;
+      if (sl0 && sl0.st !== 'void') R.rows = R.rows.concat([X({ title: 'البيع', sub: sl0.mark ? 'معرَّفة كبيع' : 'فاتورة مبيعات', tag: 'مبيعات', tagTone: 'info', chev: true, go: function () { openSh({ t: 'saleView', id: sl0.id }); } })]);
       if (m.lk && !m.void && fv('lkw') !== '1') R.acts = (R.acts || []).concat([X({ title: 'إلغاء الربط', icon: 'i-x', go: function () { doUnlinkWorker(m.id); } })]);
       if (lkOk(m) && fv('lkw') === '1') {
         var lw = wk(fv('lkto'));
@@ -3594,7 +3597,7 @@ function ordF(o, a) { a.forEach(function (f) { f.ord = o; }); return a; }
 function saleOpenNew() { openSh({ t: 'sale' }, { sbuyer: '', sled: saleExt(), sl: '[]', sagree: '', slink: 'free', smode: 'later', sfund: defFund(), dtxt: today() }); }
 /* سطر البيع بوحدة الصنف أو بالتعبئة (كرتونة...): q وp دائمًا بوحدة الصنف (للخصم من المخزن)، وpk/pn/pq/pp ما أدخله المالك للعرض والتعديل */
 function saleLD(l, it) { return l.pn > 0 ? { q: l.pq, u: l.pk, p: l.pp } : { q: l.q, u: (it || {}).unit || '', p: l.p }; }
-function saleRows(s) { return s.lines.map(function (l) { var it = item(l.item) || { name: l.item, unit: '' }, d = r2(l.q * l.p - l.t); return X({ title: it.name, sub: fmt(saleLD(l, it).q) + ' ' + saleLD(l, it).u + ' × ' + fmt(saleLD(l, it).p) + (d > 0 ? ' · خصم ' + money(d) : ''), end: money(l.t) }); }); }
+function saleRows(s) { if (!s.lines.length) return s.desc ? [X({ title: s.desc, end: money(s.net) })] : []; return s.lines.map(function (l) { var it = item(l.item) || { name: l.item, unit: '' }, d = r2(l.q * l.p - l.t); return X({ title: it.name, sub: fmt(saleLD(l, it).q) + ' ' + saleLD(l, it).u + ' × ' + fmt(saleLD(l, it).p) + (d > 0 ? ' · خصم ' + money(d) : ''), end: money(l.t) }); }); }
 /* بيان حركة القبض يشرح ما بيع: «بصل 55 كغ» (ومع المشتري «المشتري — بصل 55 كغ»)، والملاحظة تفصيل الأسطر بأسعارها وخصم الفاتورة؛ لا «بيع مواد» (التصنيف «مبيعات» يقولها) (المالك 2026-12-14) */
 function saleNote(s) {
   var d = s.lines.map(function (l) { var it = item(l.item) || { name: l.item, unit: '' }, v = saleLD(l, it); return { n: it.name, q: fmt(v.q) + (v.u ? ' ' + v.u : ''), p: fmt(v.p) }; });
@@ -3608,6 +3611,22 @@ function saleFix() { var ch = 0; (S.fm || []).forEach(function (m) { if (!m.sale
 function saleReceive(s, amt, date, fid) {
   var f = fund(fid), m = { id: mid(S.fm, 'm'), date: date, h: f.id, dir: 'in', cur: 'ils', amt: amt, ils: 0, rate: 0, note: saleNote(s).note, memo: saleNote(s).memo, cat: 'sales', sale: s.id };
   S.fm.push(m); s.fm = m.id; s.st = 'paid'; s.recv = { amt: amt, date: date, fund: f.id }; s.short = r2(Math.max(0, s.net - amt));
+}
+/* تعريف حركة وارد قائمة كبيع (المالك 2026-12-14: حميدا يكتب المبيعات حركات، وأريد العكس: حركة مالية أعرّفها مبيعًا فتدخل سجل المبيعات لا تصنيفها وحده): تبقى الحركة في رصيدها كما هي، وتُنشأ فاتورة مقبوضة مرتبطة بها بلا أسطر (ما بيع نص `desc`)؛ «إلغاء التعريف» تُبقي الحركة وتُعيد تصنيفها */
+function saleMarkOk(m) { return !!m && !m.void && m.dir === 'in' && !m.x && !m.pair && !m.sale && !m.w && ilsOf(m) > 0; }
+function doSaleMark(id) {
+  var m = E.by(S.fm, id); if (!saleMarkOk(m)) return; gwBase(m);
+  var a = ilsOf(m), s = { id: newId('s', salesAll()), date: m.date, buyer: cleanNote(fv('mbuyer')), desc: cleanNote(fv('mdesc')), led: '', lines: [], gross: a, net: a, disc: 0, link: false, st: 'paid', ts: Date.now(), fm: m.id, mark: true, recv: { amt: a, date: m.date, fund: m.h }, short: 0 };
+  salesAll().push(s); m.sale = s.id; m.saleCatWas = m.cat || ''; m.cat = 'sales';
+  audit('تعريف حركة «' + (m.note || '') + '» كبيع ' + money(a)); shut();
+  mutated('عُرّفت الحركة كبيع وظهرت في المبيعات', function () { saleUnmark(s, m); save(); render(); });
+}
+function saleUnmark(s, m) { s.st = 'void'; if (m) { delete m.sale; if (m.saleCatWas) m.cat = m.saleCatWas; else delete m.cat; delete m.saleCatWas; } }
+/* تعديل حركة قبض/معرَّفة بالاستبدال: الفاتورة تتبع الحركة الجديدة بمبلغها وتاريخها ورصيدها */
+function saleRelink(m, n) {
+  var s = m.sale ? E.by(salesAll(), m.sale) : null; if (!s || s.fm !== m.id) return;
+  var a = ilsOf(n); s.fm = n.id; if (s.recv) { s.recv.amt = a; s.recv.date = n.date; s.recv.fund = n.h; }
+  if (s.mark) { s.net = s.gross = a; s.date = n.date; } else s.short = r2(Math.max(0, s.net - a));
 }
 function doSale() {
   var now = fv('smode') === 'now', lk = fv('slink') === 'ext', ls = saleLines(), g = saleGross(ls), net = saleFormNet(ls), d = moveDate(), l = lk ? saleExt() : '', s = { id: newId('s', salesAll()), date: d, buyer: cleanNote(fv('sbuyer')), led: l, lines: ls.map(function (x) { return { item: x.item, q: +x.q, p: +x.p, t: +x.t }; }), gross: g, net: net, disc: r2(g - net), link: lk, st: 'open', ts: Date.now() };
@@ -3624,6 +3643,7 @@ function doSaleRecv(id) {
 }
 function doSaleVoid(id) {
   var s = E.by(salesAll(), id); if (!s || s.st === 'void') return;
+  if (s.mark) { var mk = E.by(S.fm, s.fm); saleUnmark(s, mk); audit('إلغاء تعريف بيع ' + money(s.net)); shut(); mutated('أُلغي التعريف وبقيت الحركة في رصيدها', function () { s.st = 'paid'; if (mk) { mk.sale = s.id; mk.saleCatWas = mk.cat || ''; mk.cat = 'sales'; } save(); render(); }); return; }
   if (s.link) s.lines.forEach(function (x) { E.addMove(S, { date: today(), led: s.led, item: x.item, q: x.q, kind: 'sale', ref: s.id, note: 'إلغاء تصريف' + (s.buyer ? ' — ' + s.buyer : '') }); });
   if (s.fm) { var m = E.by(S.fm, s.fm); if (m) m.void = true; }
   s.st = 'void'; audit('إلغاء بيع ' + money(s.net) + (s.buyer ? ' — ' + s.buyer : ''));
@@ -3652,10 +3672,16 @@ function saleSheet(sh) {
     }
     case 'saleView': {
       s = E.by(salesAll(), sh.id); var tg = saleTag(s);
-      R = { title: s.buyer || 'بيع مواد', sub: dlong(s.date),
+      R = { title: s.buyer || s.desc || 'بيع مواد', sub: dlong(s.date),
         acts: s.st === 'open' ? [X({ title: 'قبض', icon: 'i-check', go: function () { openSh({ t: 'saleRecv', id: s.id }, { ramt: String(s.net), rfund: defFund(), dtxt: today() }); } })] : undefined,
         rows: saleRows(s).concat(s.disc > 0 ? [X({ title: 'خصم الفاتورة', end: '−' + money(s.disc) })] : []).concat([X({ title: 'الصافي', tag: tg[0], tagTone: tg[1], end: money(s.net), total: true })]).concat(s.recv ? [X({ title: 'القبض', sub: dlabel(s.recv.date) + ' · ' + (fund(s.recv.fund) || {}).name, end: money(s.recv.amt) })] : []),
-        ft: { label: 'إغلاق', ok: true, go: shut }, ft2: s.st === 'void' ? null : { label: 'إلغاء البيع', go: function () { doSaleVoid(s.id); } } };
+        ft: { label: 'إغلاق', ok: true, go: shut }, ft2: s.st === 'void' ? null : { label: s.mark ? 'إلغاء التعريف' : 'إلغاء البيع', go: function () { doSaleVoid(s.id); } } };
+      break;
+    }
+    case 'saleMark': {
+      var mm = E.by(S.fm, sh.id), ma = ilsOf(mm);
+      R = { title: 'تعريف كبيع', sub: money(ma) + ' · ' + dlong(mm.date), fields: [fText('mbuyer', 'اسم المشتري (اختياري)', 'مثال: تاجر الجملة'), fText('mdesc', 'ما بيع', 'مثال: بصل 55 كيلو')],
+        ft: { label: 'تعريف كبيع · ' + money(ma), ok: saleMarkOk(mm), go: function () { doSaleMark(mm.id); } } };
       break;
     }
     case 'saleRecv': {
@@ -3669,7 +3695,7 @@ function saleSheet(sh) {
 }
 function pgSales() {
   var a = salesAll().slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : y.ts - x.ts; }), op = a.filter(function (s) { return s.st === 'open'; }), pd = a.filter(function (s) { return s.st === 'paid'; });
-  var row = function (s) { var tg = saleTag(s); return X({ icon: 'i-box', icTone: s.st === 'open' ? 'info' : s.st === 'void' ? 'warn' : 'ok', title: s.buyer || 'بيع مواد', sub: dlabel(s.date) + ' · ' + pl(s.lines.length, 'صنف واحد', 'صنفان', 'أصناف'), tag: tg[0], tagTone: tg[1], end: money(s.net), chev: true, go: function () { openSh({ t: 'saleView', id: s.id }); } }); };
+  var row = function (s) { var tg = saleTag(s); return X({ icon: 'i-box', icTone: s.st === 'open' ? 'info' : s.st === 'void' ? 'warn' : 'ok', title: s.buyer || s.desc || 'بيع مواد', sub: dlabel(s.date) + (s.lines.length ? ' · ' + pl(s.lines.length, 'صنف واحد', 'صنفان', 'أصناف') : s.desc && s.buyer ? ' · ' + s.desc : ''), tag: tg[0], tagTone: tg[1], end: money(s.net), chev: true, go: function () { openSh({ t: 'saleView', id: s.id }); } }); };
   return [B('acts', { items: [X({ title: 'بيع مواد', icon: 'i-wallet', go: function () { saleOpenNew(); } })] }),
     B('kpi', { items: [X({ label: 'بانتظار القبض', value: moneyT(r2(op.reduce(function (z, s) { return z + s.net; }, 0))), tone: op.length ? 'info' : '' }), X({ label: 'مقبوضة', value: moneyT(r2(pd.reduce(function (z, s) { return z + (s.recv ? s.recv.amt : 0); }, 0))) })] }),
     ].concat(op.length ? [B('rows', { title: 'بانتظار القبض', items: op.map(row) })] : []).concat(pd.length ? [B('rows', { title: 'مقبوضة', items: pd.map(row) })] : []).concat(a.length ? [] : [B('note', { tone: 'info', icon: 'i-wallet', text: 'لا مبيعات بعد' })]).concat(a.some(function (s) { return s.st === 'void'; }) ? [B('rows', { title: 'ملغاة', items: a.filter(function (s) { return s.st === 'void'; }).map(row) })] : []);
@@ -4958,9 +4984,9 @@ function doEditMove(id) {
   var nf = fv('fund'); if (nf && nf !== m.h && fund(nf) && hasCur(fund(nf), m.cur)) n.h = nf;
   if (cat && nd === m.dir) n.cat = cat; else delete n.cat;
   if (conv) { n.ils = a; n.amt = r2(a / m.rate); } else { n.amt = a; }
-  mpSave(n); m.void = true; m.edTo = n.id; S.fm.push(n);
+  mpSave(n); m.void = true; m.edTo = n.id; S.fm.push(n); if (m.sale) saleRelink(m, n);
   audit('تعديل حركة «' + was + '»: ' + fTxt(m.cur, m.amt) + ' ← ' + fTxt(n.cur, n.amt) + (n.h !== m.h ? ' · من «' + (fund(m.h) || {}).name + '» إلى «' + (fund(n.h) || {}).name + '»' : ''));
-  SHS = []; setState({ sh: { t: 'fView', id: n.id }, q: '', form: {} }); mutated('عُدّلت الحركة وبقي سجل الأصل', function () { m.void = false; delete m.edTo; S.fm = S.fm.filter(function (x) { return x.id !== n.id; }); shut(); save(); render(); });
+  SHS = []; setState({ sh: { t: 'fView', id: n.id }, q: '', form: {} }); mutated('عُدّلت الحركة وبقي سجل الأصل', function () { m.void = false; delete m.edTo; if (n.sale) saleRelink(n, m); S.fm = S.fm.filter(function (x) { return x.id !== n.id; }); shut(); save(); render(); });
 }
 function doCount(fid) {
   var f = fund(fid), cur = fv('cur') || fDefCur(f), sys = fBal(fid, cur), cnt = num('cnt'), diff = r2(cnt - sys);
