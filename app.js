@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.345';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.346';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -467,7 +467,7 @@ function safeSheet(sh) {
 var KN = { private: 'طبخ', external: 'طبخ خارجي' }, KT = { private: 'ok', external: 'ext' }, KNF = { private: 'طبخة', external: 'طبخة خارجية' };
 var LSHORT = { kitchen: 'المطبخ', ext: 'الخارجي', wfp: 'WFP', mkt: 'السوق مباشرة' };
 var SORTS = {
-  stock: [['crit', 'الأحرج', 1], ['days', 'أيام الكفاية', 1], ['qty', 'الكمية', -1], ['cat', 'الفئة (ألوان)', 1], ['name', 'الاسم', 1]],
+  stock: [['crit', 'الأحرج', 1], ['used', 'آخر استخدام', -1], ['days', 'أيام الكفاية', 1], ['qty', 'الكمية', -1], ['cat', 'الفئة (ألوان)', 1], ['name', 'الاسم', 1]],
   batches: [['time', 'الوقت', -1], ['cost', 'التكلفة', -1], ['name', 'اسم الطبخة', 1]],
   workers: [['need', 'الأولوية', 1], ['name', 'الاسم', 1], ['bal', 'الرصيد', -1]]
 };
@@ -6672,6 +6672,7 @@ function pgKitchen() {
     items: top.map(function (r) { return recipeRow(r, k); }).concat([X({ more: true, chev: true, icon: 'i-book', icTone: 'info', title: 'كل الوصفات (' + rs.length + ')', sub: pl(rs.filter(function (r) { return !r.draft && !r.exp; }).length, 'معتمدة', 'معتمدتان', 'معتمدة') + ' · ' + (rs.length - rs.filter(function (r) { return !r.draft && !r.exp; }).length) + ' مبدئية/تجريبية', chev: true, go: function () { open('recipes', { rk: k }); } })]), empty: 'لا وصفات لهذا النوع بعد' }));
   return bl;
 }
+function agoTxt(d) { var n = Math.round((new Date(today() + 'T00:00:00') - new Date(d + 'T00:00:00')) / 864e5); return n <= 0 ? 'اليوم' : n === 1 ? 'أمس' : n === 2 ? 'قبل يومين' : 'قبل ' + n + (n <= 10 ? ' أيام' : ' يومًا'); }
 function pgStock() {
   var l0 = A.led, L = led(l0) || led('kitchen'), bl = [];
   if (!led(l0)) { A.led = 'kitchen'; l0 = 'kitchen'; }
@@ -6680,9 +6681,11 @@ function pgStock() {
   }).concat([X({ label: '+', tone: 'ok', go: function () { openSh({ t: 'addLedger' }, { name: '', inkind: 'own' }); } })]) }));
   var rows = itemsIn(l0).map(function (it) { var q = E.balance(S, l0, it.id); return { it: it, q: q, st: stStatus(q, it.id) }; });
   var sm = A.sort.stock;
+  if (sm.f === 'used') rows.forEach(function (r) { var u = E.usage(S, r.it.id, l0); r.last = u ? u.last : ''; }); /* آخر استخدام: الأحدث أولًا وما لم يُستعمل في آخرها (المالك 2026-12-14) */
   rows.sort(function (a, b) {
     if (sm.f === 'name') return a.it.name.localeCompare(b.it.name, 'ar') * sm.d;
     if (sm.f === 'cat') return ((ICAT_ORDER.indexOf(itemCat(a.it)) - ICAT_ORDER.indexOf(itemCat(b.it))) || a.it.name.localeCompare(b.it.name, 'ar')) * sm.d;
+    if (sm.f === 'used') return (a.last === b.last ? a.it.name.localeCompare(b.it.name, 'ar') : !a.last ? 1 : !b.last ? -1 : (a.last > b.last ? 1 : -1) * sm.d);
     if (sm.f === 'qty') return (a.q - b.q) * sm.d;
     if (sm.f === 'days') return (a.st.days - b.st.days) * sm.d;
     return ((a.st.rank - b.st.rank) || (a.st.days - b.st.days)) * sm.d;
@@ -6715,7 +6718,7 @@ function pgStock() {
   var mkRow = function (r) {
     var al = alertable(L, r.it, r.q);
     var byCat = A.sort.stock.f === 'cat', cat = itemCat(r.it);
-    return X({ rbg: byCat ? ICAT_BG[cat] : undefined, title: r.it.name, sub: joinSub(byCat ? cat : '', !al && L.ext ? '' : r.q > 0 ? (r.st.plan ? planTxt(r.st.plan) : usageOf(r.it.id) ? 'يكفي ' + daysTxt(r.st.days) : '') : r.q < 0 ? 'ناقص ' + fmt(-r.q) + ' ' + r.it.unit : ''), tag: r.st.rank < 3 && al ? r.st.t : '', tagTone: r.st.tone,
+    return X({ rbg: byCat ? ICAT_BG[cat] : undefined, title: r.it.name, sub: joinSub(byCat ? cat : '', A.sort.stock.f === 'used' ? (r.last ? 'آخر استخدام ' + agoTxt(r.last) : '') : '', !al && L.ext ? '' : r.q > 0 ? (r.st.plan ? planTxt(r.st.plan) : usageOf(r.it.id) ? 'يكفي ' + daysTxt(r.st.days) : '') : r.q < 0 ? 'ناقص ' + fmt(-r.q) + ' ' + r.it.unit : ''), tag: r.st.rank < 3 && al ? r.st.t : '', tagTone: r.st.tone,
       end: fmt(r.q) + ' ' + r.it.unit, endSub2: packTxt(r.it, r.q), chev: true, go: function () { openSh({ t: 'item', id: r.it.id }); },
       lp: function () { stockQa(r.it, l0, r.q); } });
   };
