@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.346';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.347';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3923,10 +3923,10 @@ function dayCalc(kind) {
   var t = today(), tb = kind === 'noext' ? dayBatches('').filter(function (b) { return b.kind !== 'external'; }) : dayBatches(kind || ''), agg = {}, order = [], pots = 0;
   var ens = function (id) { if (!agg[id]) { agg[id] = { cook: 0, other: 0, kit: 0, ext: 0, mkt: 0, why: [] }; order.push(id); } return agg[id]; };
   tb.forEach(function (b) { pots = r2(pots + (b.pots || 0)); b.lines.forEach(function (l) { var a = ens(l.item); a.cook = r3(a.cook + l.qty); Object.keys(l.src || {}).forEach(function (lg) { if (lg === 'kitchen') a.kit = r3(a.kit + l.src[lg]); else { a.ext = r3(a.ext + l.src[lg]); if (lg === 'mkt') a.mkt = r3(a.mkt + l.src[lg]); } }); }); });
-  if (!kind || kind === 'noext') {
-    var iss = {}; /* الصرف صافي الإرجاع: إرجاع (حركة صرف موجبة) ينقص ما صُرف في اليوم */
+  if (kind !== 'external') {
+    var iss = {}, ixl = function (m) { var L = led(m.led); return kind !== 'private' || !L || !L.ext; }; /* الصرف خارج الطبخات يدخل نسخة المراقب أيضًا (المالك 2026-12-14)؛ بلا مخازن الخارجي في الذاتي */ /* الصرف صافي الإرجاع: إرجاع (حركة صرف موجبة) ينقص ما صُرف في اليوم */
     S.moves.forEach(function (m) {
-      if (m.kind !== 'issue' || m.date !== t) return;
+      if (m.kind !== 'issue' || m.date !== t || !ixl(m)) return;
       var k = iss[m.item] || (iss[m.item] = { n: 0, why: [] }); k.n = r3(k.n - m.q); var w = (m.note || '').trim(); if (m.q < 0 && w && k.why.indexOf(w) < 0) k.why.push(w);
     });
     Object.keys(iss).forEach(function (id) { if (iss[id].n > 0.0005) { var a = ens(id); a.other = r3(a.other + iss[id].n); iss[id].why.forEach(function (w) { if (a.why.indexOf(w) < 0) a.why.push(w); }); } });
