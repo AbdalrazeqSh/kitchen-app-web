@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.351';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.352';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -893,7 +893,7 @@ function stCostTxt(b, mode) { return mode !== 'cost' && b.agreed != null ? money
 function batchCostTxt(b) { var f = E.isFree(led(b.order[0])); return b.kind === 'external' && f && !(b.cost > 0) ? 'عيني' : money(b.cost || 0); }
 function planName(p) { return p.dish || (rec(p.recipeId) || {}).name || 'طبخة'; }
 function batchName(b) { return b.dish || (rec(b.recipe) || {}).name || 'طبخة'; }
-function batchesOf(k) { return S.batches.filter(function (b) { var i = inst(b.inst); var n = !!(i && i.init); return k === 'all' ? true : k === 'init' ? n : (b.kind === k && !n); }); }
+function batchesOf(k) { return S.batches.filter(function (b) { var i = inst(b.inst); var n = !!(i && i.init); return k === 'all' ? true : k === 'init' ? n : b.kind === k; }); } /* تبويب «طبخ خارجي» يضم المؤسسات والمبادرات معًا (ظ210) */
 function sortedBatches(list) {
   var c = A.sort.batches, a = list.slice();
   a.sort(function (x, y) {
