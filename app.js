@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.357';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.358';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4013,7 +4013,7 @@ function dayCalc(kind) {
 }
 function pc(t, o) {
   o = o || {};
-  return { t: t == null ? '' : String(t), u: o.u || '', sub: o.sub || '', hasSub: !!o.sub, sfg: '#5B6660', st: (o.c ? 'text-align:center;white-space:nowrap;' : 'text-align:start;') + (o.b ? 'font-weight:700;' : '') + (o.fg ? 'color:' + o.fg + ';' : '') + (o.fg === RCOL.ext ? 'background:' + RCOL.extBg + ';' : '') };
+  return { t: t == null ? '' : String(t), u: o.u || '', sub: o.sub || '', hasSub: !!o.sub, sfg: '#5B6660', ufg: o.fg === RCOL.ext && o.c ? '#DCE5FF' : '#8A948E', st: (o.c ? 'text-align:center;white-space:nowrap;' : 'text-align:start;') + (o.b ? 'font-weight:700;' : '') + (o.fg ? 'color:' + o.fg + ';' : '') + (o.fg === RCOL.ext ? (o.c ? 'background:' + RCOL.ext + ';color:#fff;border-radius:7px;margin:0 3px;' : 'background:' + RCOL.extBg + ';') : '') };
 }
 /* صف الإجمالي يتميز بخلفية أغمق وخط أخضر غليظ وخط علوي، وصف التنبيه (tone:'ext') بلون كهرماني: يسري على كل جداول التقارير */
 function prow(cells, total, tone) {
@@ -4031,7 +4031,7 @@ function dualSec(sec, dropSub) {
   var n = sec.rows.length; if (n < 12 || !sec.isTab) return sec;
   var three = sec.head.length >= 3, h = Math.ceil(n / 2), cols = three ? '1fr 58px 50px' : '1fr 66px';
   var rows = sec.rows.map(function (r) { /* وحدة المتبقي هي وحدة الكمية نفسها فلا تتكرر: رقم فقط بلونه */
-    var cells = r.cells.map(function (c, k) { return k === 2 ? { t: c.t, u: '', sub: '', hasSub: false, st: c.st + 'font-size:12px;', sfg: c.sfg } : k === 0 ? { t: c.t, u: c.u, sub: dropSub ? '' : c.sub, hasSub: dropSub ? false : c.hasSub, st: c.st + 'white-space:normal;', sfg: c.sfg } : c; });
+    var cells = r.cells.map(function (c, k) { return k === 2 ? { t: c.t, u: '', sub: '', hasSub: false, st: c.st + 'font-size:12px;', sfg: c.sfg, ufg: c.ufg } : k === 0 ? { t: c.t, u: c.u, sub: dropSub ? '' : c.sub, hasSub: dropSub ? false : c.hasSub, st: c.st + 'white-space:normal;', sfg: c.sfg, ufg: c.ufg } : c; });
     return { cells: cells, grp: r.grp, bg: r.bg, bt: r.bt };
   });
   var gm = rows.filter(function (r) { return r.grp === 'm'; }), gs = rows.filter(function (r) { return r.grp === 's'; }), hd = function (t) { return [{ t: t, st: sec.head[0].st }].concat(sec.head.slice(1)); };
@@ -6056,6 +6056,32 @@ function deliverFilePlain(name, b64data, mime, title, text) {
   }
   var a = document.createElement('a'); a.href = 'data:' + mime + ';base64,' + b64data; a.download = name; document.body.appendChild(a); a.click(); a.remove(); return Promise.resolve();
 }
+/* واتساب يضغط الصورة الطويلة جدًا فتضيع الحروف: «مشاركة» لصورة أطول من حدٍّ تُقسَّم إلى صور متتالية، كل واحدة بالدقة الكاملة، وتُقطع عند فاصل بين صفين لا وسط صف (المالك 2026-12-18) */
+var SHARE_PIECE = 1600;
+function sliceCanvas(c, maxH) {
+  if (c.height <= maxH * 1.5) return [c];
+  var x = c.getContext('2d'), W = c.width, out = [], y0 = 0, i0 = Math.round(W * 0.08), i1 = Math.round(W * 0.92);
+  var uniform = function (y) { var d = x.getImageData(i0, y, i1 - i0, 1).data, a = d[0], b = d[1], g = d[2]; for (var q = 4; q < d.length; q += 12) { if (Math.abs(d[q] - a) > 10 || Math.abs(d[q + 1] - b) > 10 || Math.abs(d[q + 2] - g) > 10) return false; } return true; };
+  while (c.height - y0 > maxH * 1.15) {
+    var cut = y0 + maxH, lo = y0 + Math.round(maxH * 0.55), y;
+    for (y = cut; y > lo; y--) if (uniform(y)) { cut = y; break; }
+    out.push([y0, cut]); y0 = cut;
+  }
+  out.push([y0, c.height]);
+  return out.map(function (r) { var p = document.createElement('canvas'); p.width = W; p.height = r[1] - r[0]; var px = p.getContext('2d'); px.fillStyle = '#EEF0EC'; px.fillRect(0, 0, p.width, p.height); px.drawImage(c, 0, r[0], W, r[1] - r[0], 0, 0, W, r[1] - r[0]); return p; });
+}
+function deliverFiles(items, title, text) { /* عدة ملفات في قائمة مشاركة واحدة */
+  if (items.length === 1) return deliverFile(items[0].name, items[0].b64, items[0].mime, title, text);
+  var plain = function () {
+    if (!(P.Filesystem && P.Share)) return Promise.reject(new Error('no share'));
+    var dir = 'share-' + Date.now().toString(36) + (++SHSEQ) + '/';
+    return Promise.all(items.map(function (it) { return P.Filesystem.writeFile({ path: dir + (fnClean(it.name) || it.name), data: it.b64, directory: 'CACHE', recursive: true }); })).then(function (rs) {
+      return new Promise(function (ok) { setTimeout(ok, 150); }).then(function () { return P.Share.share({ title: title, text: text || title || '', files: rs.map(function (r) { return r.uri; }), dialogTitle: title }); });
+    });
+  };
+  if (shareNative()) return Capacitor.Plugins.KitchenShare.files({ names: items.map(function (it) { return shareTmpName(it.name); }), datas: items.map(function (it) { return it.b64; }), mime: items[0].mime, title: title || '', text: text || '' }).catch(function (er) { if (shareCancelled(er)) throw er; return plain(); });
+  return plain();
+}
 /* حفظ فعلي: الملف يُكتب في مجلد «المستندات» دون فتح أي تطبيق. إن تعذّر الكتابة نعود إلى المشاركة. يُرجع {where: 'docs'|'share'|'web'} */
 function saveFile(name, b64data, mime, title) {
   if (P.Filesystem) {
@@ -6073,7 +6099,10 @@ function exportReport(k, how) {
     if (how === 'sharepdf') return deliverFile(exName(k, 'pdf'), u8b64(pdfFromCanvas(c)), 'application/pdf', title, shortText(k)).then(function () { done(); say('جُهّز «' + title + '» كملف PDF'); });
     if (how === 'pdf') return saveFile(exName(k, 'pdf'), u8b64(pdfFromCanvas(c)), 'application/pdf', title).then(function (r) { done(); say(savedMsg(r, 'ملف PDF لـ«' + title + '»')); });
     /* «مشاركة» تفتح قائمة النظام مباشرة بالصورة (حركة واحدة)، و«تنزيل صورة» تحفظها في المستندات بلا معاينة وسيطة */
-    if (how === 'share') return deliverFile(exName(k, 'png'), c.toDataURL('image/png').split(',')[1], 'image/png', title, shortText(k)).then(function () { done(); });
+    if (how === 'share') {
+      var pcs = sliceCanvas(c, SHARE_PIECE), nm = exName(k, 'png');
+      return deliverFiles(pcs.map(function (pc, i) { return { name: pcs.length > 1 ? nm.replace(/\.png$/, '-' + (i + 1) + '.png') : nm, b64: pc.toDataURL('image/png').split(',')[1], mime: 'image/png' }; }), title, shortText(k)).then(function () { done(); });
+    }
     return saveFile(exName(k, 'png'), c.toDataURL('image/png').split(',')[1], 'image/png', title).then(function (r) { done(); say(savedMsg(r, 'صورة «' + title + '»')); });
   }).catch(function (e) { if (e && /cancel|dismiss/i.test(String(e.message || e))) { done(); return; } fail(); });
 }
@@ -8222,7 +8251,7 @@ load().then(function () { runMigrations(); return mergeHistory(); }).then(mergeM
   window.__BOOTED = true; try { localStorage.removeItem('kitchen_upd_try'); } catch (e) {} // اكتمل البدء: الحزمة المحدَّثة سليمة
   setTimeout(function () { checkUpdate(); }, 4000);
 }).catch(function (er) { if (window.__UPD && !window.__BOOTED) { try { var u = JSON.parse(localStorage.getItem('kitchen_upd') || 'null'); if (u) localStorage.setItem('kitchen_upd_bad', u.ver); localStorage.removeItem('kitchen_upd'); localStorage.removeItem('kitchen_upd_try'); } catch (e2) {} location.reload(); return; } $('app').textContent = 'تعذّر تحميل البيانات: ' + er.message; });
-window.__kitchen = { fx: { startRepeat: startRepeat, saleNote: saleNote, saleFix: saleFix, gwHamPull: gwHamPull, doLinkWorker: doLinkWorker, wrSetRange: wrSetRange, wrRange: wrRange, wrPresets: wrPresets, ownSetRange: ownSetRange, ownRange: ownRange, ownPresets: ownPresets, achSetRange: achSetRange, achRange: achRange, fsMSave: fsMSave, fsMLoad: fsMLoad, wstOpen: wstOpen, E: E, finData: finData, catParts: catParts, payFund: payFund, funds: funds, hasCur: hasCur, today: today, wrData: wrData, ownData: ownData, salesAll: salesAll, doSaleVoid: doSaleVoid, saleOpenNew: saleOpenNew, fmOn: fmOn, openSh: openSh, saleReceive: saleReceive }, ownPdf: function (f, t) { return u8b64(pdfA4Pages(ownCanvas(ownData(f, t), ownOpts()))); }, ownImg: function (f, t, mode) { var o = ownOpts(); if (mode) o.det = mode; return ownCanvas(ownData(f, t), o).toDataURL('image/png'); }, ownTxt: function (f, t) { return ownText(ownData(f, t), ownOpts()); }, fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
+window.__kitchen = { fx: { startRepeat: startRepeat, saleNote: saleNote, saleFix: saleFix, gwHamPull: gwHamPull, doLinkWorker: doLinkWorker, wrSetRange: wrSetRange, wrRange: wrRange, wrPresets: wrPresets, ownSetRange: ownSetRange, ownRange: ownRange, ownPresets: ownPresets, achSetRange: achSetRange, achRange: achRange, fsMSave: fsMSave, fsMLoad: fsMLoad, wstOpen: wstOpen, E: E, finData: finData, catParts: catParts, payFund: payFund, funds: funds, hasCur: hasCur, today: today, wrData: wrData, ownData: ownData, salesAll: salesAll, doSaleVoid: doSaleVoid, saleOpenNew: saleOpenNew, fmOn: fmOn, openSh: openSh, saleReceive: saleReceive }, ownPdf: function (f, t) { return u8b64(pdfA4Pages(ownCanvas(ownData(f, t), ownOpts()))); }, ownImg: function (f, t, mode) { var o = ownOpts(); if (mode) o.det = mode; return ownCanvas(ownData(f, t), o).toDataURL('image/png'); }, ownTxt: function (f, t) { return ownText(ownData(f, t), ownOpts()); }, fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, sliceCanvas: function (c, h) { return sliceCanvas(c, h || SHARE_PIECE); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
 
 /* ===== 06u-update.js ===== */
 /* ---------- التحديث الصامت للواجهة ----------
