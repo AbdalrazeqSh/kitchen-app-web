@@ -305,16 +305,25 @@ function mount(el, props) {
         var d = ids[k]; if (d === did) continue; var g = grp(d), t = g[0].getBoundingClientRect().top, b = g[g.length - 1].getBoundingClientRect().bottom;
         var mid = (t + b) / 2, mi0 = ids.indexOf(did);
         if (k < mi0 ? cy < mid : cy > mid) { /* يتبدّل عند تجاوز منتصف الجار فقط (لا اهتزاز) */
-          var mi = ids.indexOf(did), before = natTop(), ref = k < mi ? g[0] : g[g.length - 1].nextSibling;
+          var mi = ids.indexOf(did), ref, before;
+          /* الجيران ينزلقون إلى مواضعهم الجديدة (FLIP) بدل القفز دفعة واحدة */
+          var oth = all.filter(function (c) { return mine.indexOf(c) < 0; }), ft = oth.map(function (c) { return c.getBoundingClientRect().top; });
+          before = natTop(); ref = k < mi ? g[0] : g[g.length - 1].nextSibling;
           mine.forEach(function (c) { par.insertBefore(c, ref); }); ids.splice(mi, 1); ids.splice(ids.indexOf(d) + (k < mi ? 0 : 1), 0, did);
-          startY += natTop() - before; moved = true; mine.forEach(function (c) { c.style.transform = 'translateY(' + (ev.clientY - startY) + 'px)'; }); break;
+          startY += natTop() - before; moved = true;
+          oth.forEach(function (c) { c.style.transition = 'none'; c.style.transform = ''; });
+          var dl = oth.map(function (c, i2) { return ft[i2] - c.getBoundingClientRect().top; });
+          oth.forEach(function (c, i2) { if (Math.abs(dl[i2]) > 1) c.style.transform = 'translateY(' + dl[i2] + 'px)'; });
+          void par.offsetHeight;
+          oth.forEach(function (c, i2) { if (Math.abs(dl[i2]) > 1) { c.style.transition = 'transform .18s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; } }); mine.forEach(function (c) { c.style.transform = 'translateY(' + (ev.clientY - startY) + 'px)'; }); break;
         }
       }
     };
     var up = function () {
       clearInterval(tick); document.removeEventListener('touchmove', nt); h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
-      mine.forEach(function (c) { c.style.transform = ''; c.style.position = ''; c.style.zIndex = ''; c.style.background = ''; c.style.boxShadow = ''; c.style.borderRadius = ''; });
-      if (ids.join(',') !== orig && window.__reorder) window.__reorder(ids);
+      /* الإفلات: الصف المسحوب يستقر في موضعه بحركة قصيرة ثم يُحفظ الترتيب */
+      var fin = function () { all.forEach(function (c) { c.style.transition = ''; c.style.transform = ''; c.style.position = ''; c.style.zIndex = ''; c.style.background = ''; c.style.boxShadow = ''; c.style.borderRadius = ''; }); if (ids.join(',') !== orig && window.__reorder) window.__reorder(ids); };
+      if (moved) { mine.forEach(function (c) { c.style.transition = 'transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s'; c.style.transform = ''; c.style.boxShadow = '0 0 0 rgba(0,0,0,0)'; }); setTimeout(fin, 170); } else fin();
     };
     tick = setInterval(edge, 16); h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
   });
