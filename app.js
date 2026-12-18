@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.353';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.354';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -532,7 +532,7 @@ function openSh(sh, form) {
   if (A.hasUndo) { TK++; UNDO = null; A.toast = ''; A.hasUndo = false; } // فتح شاشة جديدة يُنهي فرصة التراجع كي لا يغطي الإشعار الأزرار
   setState({ sh: sh, q: '', form: form || {} });
 }
-var DETAIL_SH = { fView: 1, bview: 1, planView: 1, supLine: 1, item: 1, recEdit: 1, pdist: 1, distAll: 1, distMx: 1 };
+var DETAIL_SH = { fView: 1, bview: 1, planView: 1, supLine: 1, item: 1, recEdit: 1, pdist: 1, distAll: 1, distMx: 1, benHist: 1 };
 function shDone() { var top = SHS[SHS.length - 1]; if (top && DETAIL_SH[top.sh.t]) { SHS.pop(); setState({ sh: top.sh, form: top.form, q: '' }); } else shut(); }
 function shut() { SHS = []; setState({ sh: null, q: '', form: {} }); }
 function fv(k) { var v = A.form[k]; return v == null ? '' : v; }
@@ -1682,7 +1682,7 @@ function dchkToggle(k) { var m = dchkGet(); if (m[k]) delete m[k]; else m[k] = 1
 /* اسم المخيم قابل للضغط: قائمة (اتصال، رسالة، الموقع، البيانات) بدل أزرار تزحم الصف */
 function distBenQa(g) {
   var a = []; if (smsNum(g.phone)) { a.push(['اتصال' + (g.rep ? ': ' + g.rep : ''), 'i-phone', function () { benCall(g); }]); a.push(['إرسال رسالة', 'i-chat', function () { smsConfirm('camp', [g.id], smsCfg().tpl); }]); }
-  if (g.loc || g.addr) a.push(['فتح الموقع على الخريطة', 'i-home', function () { benOpenMap(g); }]); a.push(['تعديل البيانات', 'i-pencil', function () { openSh({ t: 'benEdit', id: g.id }, benForm(g)); }]);
+  if (g.loc || g.addr) a.push(['فتح الموقع على الخريطة', 'i-home', function () { benOpenMap(g); }]); a.push(['سجل التوزيع', 'i-ledger', function () { openSh({ t: 'benHist', id: g.id }, { hp: 'all' }); }]); a.push(['تعديل البيانات', 'i-pencil', function () { openSh({ t: 'benEdit', id: g.id }, benForm(g)); }]);
   qa(g.name, benSub(g), a);
 }
 function distEditFields(sh, mk, clr, day, keyOf) {
@@ -1806,6 +1806,15 @@ function distAllRows(ids) {
 }
 function benOpenMap(g) { window.open(benMapUrl(g), '_blank'); }
 /* بيانات المخيم نصًا للمشاركة (بلا ملاحظاتي الداخلية) */
+/* سجل توزيع مستفيد: الأيام الفعلية (طبخات خاصة وتسجيلات التوزيع) الأحدث أولًا؛ لا خطط ولا طبخ خارجي (ظ212) */
+function benHist(id, from) {
+  var m = {}, add = function (dt, v, bid, nm) { if (!dt || !(v > 0) || (from && dt < from)) return; var o = m[dt] = m[dt] || { date: dt, pots: 0, dishes: [], bids: [] }; o.pots = r2(o.pots + v); if (nm && o.dishes.indexOf(nm) < 0) o.dishes.push(nm); if (bid) o.bids.push(bid); };
+  S.batches.forEach(function (b) { if (!b.void && b.kind === 'private' && b.dist && b.dist[id] > 0) add(b.date, b.dist[id], b.id, b.distTot ? '' : batchName(b)); });
+  (S.dist || []).forEach(function (x) { if (x.ben === id) add(x.date, x.pots, null, ''); });
+  return Object.keys(m).sort().reverse().map(function (k) { return m[k]; });
+}
+function benHistFrom(hp) { if (hp === '30') return iso(new Date(Date.now() - 29 * 864e5)); if (hp === 'm') return today().slice(0, 8) + '01'; return ''; }
+function benHistText(g, ds) { var L = [g.name, 'سجل التوزيع']; ds.forEach(function (x) { L.push(dlong(x.date) + ': ' + pl(x.pots, 'قدر', 'قدر', 'قدور') + (x.dishes.length ? ' · ' + x.dishes.join('، ') : '')); }); return L.join('\n'); }
 function benShareText(g) { var L = [g.name]; if (g.rep) L.push('المندوب: ' + g.rep); if (g.phone) L.push('الهاتف: ' + g.phone); if (g.addr) L.push('العنوان: ' + g.addr); if (g.loc || g.addr) L.push('الموقع: ' + benMapUrl(g)); if (g.fam) L.push('عدد الأسر: ' + g.fam); return L.join('\n'); }
 function doSetDist(bid) {
   var b = E.by(S.batches, bid), vals = {}; bens().forEach(function (g) { var v = num('d_' + g.id); if (v > 0) vals[g.id] = v; });
@@ -1871,10 +1880,19 @@ function daySheet(sh) {
       R = { title: 'مستفيد جديد', sub: 'مخيم أو نقطة توزيع · الاسم وحده يكفي والباقي اختياري', fields: benFields(), dup: dup ? 'يوجد مستفيد بهذا الاسم.' : '', ft: { label: 'إضافة المستفيد', ok: nm.length > 1 && !dup && benPhoneOk(), go: function () { doAddBen(sh.then || (sh.back ? { back: sh.back } : null)); } } };
       break;
     }
+    case 'benHist': {
+      var hg = E.by(S.bens || [], sh.id), hp = fv('hp') || 'all', hd = benHist(sh.id, benHistFrom(hp)), ht = r2(hd.reduce(function (a, x) { return a + x.pots; }, 0));
+      R = { title: hg.name, sub: 'سجل التوزيع', fields: [fDD('hp', 'الفترة', [['all', 'الكل'], ['30', 'آخر 30 يومًا'], ['m', 'هذا الشهر']])],
+        acts: hd.length ? [X({ title: 'مشاركة', icon: 'i-send', go: function () { shareText(hg.name, benHistText(hg, benHist(sh.id, benHistFrom(fv('hp') || 'all')))); } })] : [],
+        rows: hd.length ? [X({ icon: 'i-users', icTone: 'info', title: pl(ht, 'قدر', 'قدر', 'قدور') + ' في ' + pl(hd.length, 'يوم', 'يوم', 'أيام'), sub: 'آخر توزيع ' + dlabel(hd[0].date), total: true })].concat(hd.map(function (x) {
+          return X({ title: dlong(x.date), sub: x.dishes.join('، '), end: fmt(x.pots), endSub: 'قدر', chev: !!x.bids.length, go: x.bids.length ? function () { distOpenToday(x.bids.map(function (i) { return E.by(S.batches, i); })); } : null });
+        })) : [X({ title: 'لا توزيع مسجّل' })], ft: null };
+      break;
+    }
     case 'benEdit': {
       var bg = E.by(S.bens || [], sh.id); nm = fv('name').trim(); dup = bens().filter(function (g) { return g.id !== bg.id && norm(g.name) === norm(nm); })[0];
       var cur = { phone: fv('phone').trim(), loc: fv('loc').trim(), addr: fv('addr').trim(), name: nm };
-      R = { title: bg.name, sub: 'بيانات المخيم لتنظيم العمل · لا تظهر في تقرير المراقب', fields: benFields(), acts: [X({ title: 'مشاركة', icon: 'i-send', go: function () { var o = benRead(); o.name = o.name || bg.name; shareText(o.name, benShareText(o)); } })],
+      R = { title: bg.name, sub: 'بيانات المخيم لتنظيم العمل · لا تظهر في تقرير المراقب', fields: benFields(), acts: [X({ title: 'سجل التوزيع', icon: 'i-ledger', go: function () { openSh({ t: 'benHist', id: bg.id }, { hp: 'all' }); } }), X({ title: 'مشاركة', icon: 'i-send', go: function () { var o = benRead(); o.name = o.name || bg.name; shareText(o.name, benShareText(o)); } })],
         rows: [].concat(cur.phone && benPhoneOk() ? [X({ icon: 'i-users', icTone: 'info', title: 'اتصال بالمندوب', sub: (fv('rep').trim() ? fv('rep').trim() + ' · ' : '') + cur.phone, chev: true, go: function () { benCall(cur); } })] : [],
           cur.loc || cur.addr ? [X({ icon: 'i-home', icTone: 'info', title: 'فتح الموقع على الخريطة', sub: cur.loc ? 'من الموقع المحفوظ' : 'بحث بالعنوان المكتوب', chev: true, go: function () { benOpenMap(cur); } })] : []),
         dup: dup ? 'يوجد مستفيد آخر بهذا الاسم.' : '', ft: { label: 'حفظ', ok: nm.length > 1 && !dup && benPhoneOk(), go: function () { doSaveBen(bg.id); } } };
