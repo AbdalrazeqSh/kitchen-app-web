@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.352';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.353';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -884,6 +884,8 @@ function nudge(id, dir) {
   over[id] = Math.max(0, r2(l.actual + dir * stepFor(l.unit, l.actual, dir)));
   setDraft({ over: over });
 }
+/* مصدر السطر في المعالج: يظهر إن كان من أكثر من مخزن أو من مخزن غير الأول كله (فلا يبدو «يبقى 0» وكأنه من المطبخ وهو من الخارجي) (ظ211) */
+function srcLine(l, d) { var ks = Object.keys(l.src || {}); if (ks.length > 1) return srcTxt(l); if (ks.length === 1 && ks[0] !== E.planOrder(S, d.kind, d.inst)[0]) return 'من ' + (LSHORT[ks[0]] || ks[0]); return ''; }
 function srcTxt(l) { return Object.keys(l.src).map(function (k) { return (LSHORT[k] || k) + ' ' + fmt(l.src[k]); }).join(' + '); }
 /* «المتفق عليه» لطبخة جهة: ما يُحاسَب به الزبون؛ التكلفة داخلية (المالك 2026-12-07)؛ mode 'cost' = كشف تكلفة */
 function bBill(b, mode) { return mode !== 'cost' && b.agreed != null ? b.agreed : (b.cost || 0); }
@@ -6978,7 +6980,7 @@ function pgBatch() {
     bl.push(B('rows', { items: [X({ icon: 'i-pencil', title: 'تفصيل القدور', sub: d.potNote || '', chev: true, go: function () { openSh({ t: 'potsSet' }, { n: String(A.draft.pots), pn: A.draft.potNote || '' }); } })] }));
     var mkRow = function (l) {
       return X({ step: true, edit: function () { openSh({ t: 'bline', id: l.id }, { qty: String(l.actual), by: 'all' }); }, title: l.name + (l.fixed ? ' (ثابت)' : '') + (l.extra && !r.ghost ? ' (إضافي)' : '') + (l.swap ? ' · قابل للاستبدال' : ''), val: fmt(l.actual), unit: l.unit,
-        badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', Object.keys(l.src).length > 1 ? srcTxt(l) : (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
+        badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', srcLine(l, d) || (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
         sub2: l.after < 0 ? '' : 'يبقى ' + qtyU(l.after, l.unit) + (l.after > 0 && packFull(item(l.id), l.after) ? ' = ' + packFull(item(l.id), l.after) : ''),
         hintTxt: !l.extra && l.planned != null && Math.abs(l.actual - l.planned) > 0.0001 ? 'حسب الوصفة ' + qtyU(l.planned, l.unit) : '', hintGo: !l.extra && l.planned != null ? function () { var o2 = Object.assign({}, A.draft.over); delete o2[l.id]; setDraft({ over: o2 }); } : null,
         warn: l.after < 0 ? 'ينقص ' + qtyU(-l.after, l.unit) + ' عن رصيد ' + l.lastName : '',
