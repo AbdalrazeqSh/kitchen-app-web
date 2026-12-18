@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.355';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.356';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7639,20 +7639,22 @@ function shDesc() {
     case 'bline': {
       var bl0 = dLines().filter(function (x) { return x.id === sh.id; })[0];
       if (!bl0) { R = { title: 'الصنف', sub: '', rows: [] }; break; }
+      /* الموجود: ما يتسع له رصيد المخزن الأول بعد حجز الخطط وإضافة ما في هذه الطبخة (ظ214) */
+      var blAvail = r3(bl0.short > 0 ? bl0.actual - bl0.short : bl0.actual + bl0.after);
       var bPot = fv('by') === 'pot' && d.pots > 1, bTot = r3(num('qty') * (bPot ? d.pots : 1));
       R = { title: bl0.name, sub: (bl0.extra ? 'مضاف لهذا اليوم' : 'حسب الوصفة ' + qtyU(bl0.planned, bl0.unit)) + ' · لهذه الطبخة وحدها',
         fields: (d.pots > 1 ? [fBy(d.pots)] : []).concat([fText('qty', (bPot ? 'الكمية الفعلية لكل قدر' : 'الكمية الفعلية للطبخة كلها') + ' (' + bl0.unit + ')', '0', 'decimal')]),
         note: { text: bPot && fv('qty') !== '' ? 'الإجمالي للطبخة: ' + qtyU(bTot, bl0.unit) + ' (' + fmt(num('qty')) + ' × ' + d.pots + ').' : 'تعديل هنا لا يغيّر الوصفة. لتغيير الوصفة نفسها استخدم صفحة الوصفة.', tone: bPot && fv('qty') !== '' ? 'ok' : 'info' },
         ft: { label: 'حفظ الكمية', ok: fv('qty') !== '' && num('qty') >= 0, go: function () { var o = Object.assign({}, A.draft.over); o[bl0.id] = bTot; A.draft = Object.assign({}, A.draft, { over: o }); shut(); } },
         actsOrd: '9',
-        acts: [
+        acts: (blAvail > 0 && Math.abs(blAvail - bl0.actual) > 0.0005 ? [X({ title: 'الموجود ' + qtyU(blAvail, bl0.unit), icon: 'i-pot', go: function () { fset('qty', String(r3(bPot ? blAvail / d.pots : blAvail))); } })] : []).concat([
           X({ title: 'استبدال', icon: 'i-sync', go: function () { openSh({ t: 'bswap', from: bl0.id }); } }),
           X({ title: 'إزالة', icon: 'i-x', go: function () {
             var cur = A.draft, nd;
             if (bl0.extra) { var o2 = Object.assign({}, cur.over); delete o2[bl0.id]; nd = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== bl0.id; }), over: o2 }); }
             else { var dl = Object.assign({}, cur.del); dl[bl0.id] = true; nd = Object.assign({}, cur, { del: dl }); }
             A.draft = nd; shut();
-          } })] };
+          } })]) };
       break;
     }
     case 'bswap': {
