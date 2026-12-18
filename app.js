@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.356';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.357';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3993,7 +3993,7 @@ function roShow(k, key, exp) { var v = roV(k, key); return v === 'on' || (v === 
 function roMe(k, key, exp) { return !exp && roV(k, key) === 'me'; }
 function roHasMe(k) { return (RO[k] || []).some(function (a) { return roV(k, a[0]) === 'me'; }); }
 function wfpOn() { var l = led('wfp'); return !!l && !l.arch; }
-var RCOL = { ext: '#3B5BDB', bad: '#B42318', warn: '#B54708', ok: '#14563A', mute: '#5B6660' };
+var RCOL = { ext: '#1F3FD0', extBg: '#DDE6FF', bad: '#B42318', warn: '#B54708', ok: '#14563A', mute: '#5B6660' };
 function rptName(k) { return (RPTS.filter(function (a) { return a[0] === k; })[0] || [0, 'التقرير'])[1]; }
 
 /* ما استُهلك اليوم: من الطبخات غير الملغاة + أي صرف خارج الطبخ. kind: '' للكل أو 'private' */
@@ -4013,7 +4013,7 @@ function dayCalc(kind) {
 }
 function pc(t, o) {
   o = o || {};
-  return { t: t == null ? '' : String(t), u: o.u || '', sub: o.sub || '', hasSub: !!o.sub, sfg: '#5B6660', st: (o.c ? 'text-align:center;white-space:nowrap;' : 'text-align:start;') + (o.b ? 'font-weight:700;' : '') + (o.fg ? 'color:' + o.fg + ';' : '') };
+  return { t: t == null ? '' : String(t), u: o.u || '', sub: o.sub || '', hasSub: !!o.sub, sfg: '#5B6660', st: (o.c ? 'text-align:center;white-space:nowrap;' : 'text-align:start;') + (o.b ? 'font-weight:700;' : '') + (o.fg ? 'color:' + o.fg + ';' : '') + (o.fg === RCOL.ext ? 'background:' + RCOL.extBg + ';' : '') };
 }
 /* صف الإجمالي يتميز بخلفية أغمق وخط أخضر غليظ وخط علوي، وصف التنبيه (tone:'ext') بلون كهرماني: يسري على كل جداول التقارير */
 function prow(cells, total, tone) {
