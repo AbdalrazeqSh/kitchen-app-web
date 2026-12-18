@@ -285,54 +285,55 @@ function mount(el, props) {
     }, { passive: true });
   })();
 
-  /* سحب لإعادة الترتيب: مقبض [data-dg] داخل صف .ff[data-did]؛ الصفوف المتجاورة بالمعرّف نفسه تتحرك معًا، وعند الإفلات يُستدعى window.__reorder(ids) */
+  /* سحب لإعادة الترتيب: مقبض [data-dg] داخل صف .ff[data-did]؛ الصفوف المتجاورة بالمعرّف نفسه تتحرك معًا، وعند الإفلات يُستدعى window.__reorder(ids).
+     لا يُعاد ترتيب الصفوف في DOM أثناء السحب: الجيران ينزلقون بتحويل (transform) من مواضعهم الأصلية الثابتة، فلا إعادة إدراج ولا التقاط لمس يضيع ولا تغذية راجعة بين العتبة والحركة (ارتجاف)؛ وعتبة التبديل بنطاق ميت صغير (histeresis) لا قيمة حدّية واحدة */
   root.addEventListener('pointerdown', function (e) {
     var h = e.target && e.target.closest && e.target.closest('[data-dg]'); if (!h) return;
     var row = h.closest('.ff'), did = row && row.getAttribute('data-did'), par = row && row.parentNode; if (!did) return;
     var all = Array.prototype.filter.call(par.children, function (c) { return c.hasAttribute && c.hasAttribute('data-did'); }), ids = [];
     all.forEach(function (c) { var d = c.getAttribute('data-did'); if (ids.indexOf(d) < 0) ids.push(d); });
-    var grp = function (d) { return all.filter(function (c) { return c.getAttribute('data-did') === d; }); }, mine = grp(did), startY = e.clientY, moved = false, orig = ids.join(',');
+    var grp = function (d) { return all.filter(function (c) { return c.getAttribute('data-did') === d; }); }, mine = grp(did), startY = e.clientY, orig = ids.join(',');
+    var scEl = h.closest('[style*="overflow-y:auto"]'), st0 = scEl ? scEl.scrollTop : 0;
+    /* هندسة الكتل مرة واحدة قبل أي تغيير: مواضع التخطيط (offsetTop) لا تتأثر بالتحويلات ولا بالتمرير */
+    var G = ids.map(function (d) { var g = grp(d); return { id: d, els: g, top: g[0].offsetTop, bot: g[g.length - 1].offsetTop + g[g.length - 1].offsetHeight }; });
+    var n = G.length, gi = ids.indexOf(did), me = G[gi], span = me.bot - me.top;
+    var S = span + (gi < n - 1 ? G[gi + 1].top - me.bot : gi > 0 ? me.top - G[gi - 1].bot : 0);
+    var mid = G.map(function (g) { return (g.top + g.bot) / 2; }), c0 = mid[gi], HY = 4;
+    var pass = G.map(function () { return false; }), moved = false, lastEv = null, raf = 0, tick = 0, acc = 0, ZN = 64, MX = 12;
     e.preventDefault(); try { h.setPointerCapture(e.pointerId); } catch (er) {}
     var nt = function (te) { if (te.cancelable) te.preventDefault(); }; document.addEventListener('touchmove', nt, { passive: false });
     mine.forEach(function (c) { c.style.position = 'relative'; c.style.zIndex = '5'; c.style.willChange = 'transform'; c.style.background = '#F3F7F4'; c.style.boxShadow = '0 6px 18px rgba(0,0,0,.18)'; c.style.borderRadius = '12px'; });
-    var natTop = function () { mine.forEach(function (c) { c.style.transform = ''; }); return mine[0].getBoundingClientRect().top; };
-    var lastEv = null, scEl = h.closest('[style*="overflow-y:auto"]'), tick = 0;
-    /* تمرير الحافة: سرعة تتدرّج من الصفر (تربيعيًا) بتراكم كسري؛ لا قفزة 1px/إطار بمجرد لمس الحافة فتتأرجح مع اهتزاز اليد */
-    var acc = 0, ZN = 64, MX = 16;
-    var edge = function () { if (!scEl || !lastEv) return; var r = scEl.getBoundingClientRect(), y = lastEv.clientY, dp = y < r.top + ZN ? -(r.top + ZN - y) : y > r.bottom - ZN ? y - (r.bottom - ZN) : 0; if (!dp) { acc = 0; return; } var f = Math.min(1, Math.abs(dp) / ZN); acc += (dp < 0 ? -1 : 1) * MX * f * f; var d = acc < 0 ? Math.ceil(acc) : Math.floor(acc); if (!d) return; acc -= d; var b0 = scEl.scrollTop; scEl.scrollTop += d; var a = scEl.scrollTop - b0; if (a) { startY -= a; mv(lastEv); } };
+    G.forEach(function (g, j) { if (j !== gi) g.els.forEach(function (c) { c.style.willChange = 'transform'; c.style.transition = 'transform .18s cubic-bezier(.2,.8,.2,1)'; }); });
     if (scEl) scEl.style.overflowAnchor = 'none';
     var mv = function (ev) {
-      lastEv = ev; var dy = ev.clientY - startY; mine.forEach(function (c) { c.style.transform = 'translateY(' + dy + 'px)'; });
-      /* العتبة من مواضع التخطيط (offsetTop) لا المرئية: الجار المنزلق مرئيًا يبدأ من العتبة نفسها فيعيد أي اهتزاز بسيط التبديل فورًا (ارتجاف) */
-      var lt = function (g) { return g[0].offsetTop; }, lb = function (g) { var l = g[g.length - 1]; return l.offsetTop + l.offsetHeight; };
-      var cy = (lt(mine) + lb(mine)) / 2 + dy;
-      for (var k = 0; k < ids.length; k++) {
-        var d = ids[k]; if (d === did) continue; var g = grp(d);
-        var mid = (lt(g) + lb(g)) / 2, mi0 = ids.indexOf(did);
-        if (k < mi0 ? cy < mid : cy > mid) { /* يتبدّل عند تجاوز منتصف الجار فقط (لا اهتزاز) */
-          var mi = ids.indexOf(did), ref, before;
-          /* الجيران ينزلقون إلى مواضعهم الجديدة (FLIP) بدل القفز دفعة واحدة */
-          var oth = all.filter(function (c) { return mine.indexOf(c) < 0; }), ft = oth.map(function (c) { return c.getBoundingClientRect().top; });
-          before = natTop(); ref = k < mi ? g[0] : g[g.length - 1].nextSibling;
-          mine.forEach(function (c) { par.insertBefore(c, ref); }); ids.splice(mi, 1); ids.splice(ids.indexOf(d) + (k < mi ? 0 : 1), 0, did);
-          startY += natTop() - before; moved = true;
-          oth.forEach(function (c) { c.style.transition = 'none'; c.style.transform = ''; });
-          var dl = oth.map(function (c, i2) { return ft[i2] - c.getBoundingClientRect().top; });
-          oth.forEach(function (c, i2) { if (Math.abs(dl[i2]) > 1) c.style.transform = 'translateY(' + dl[i2] + 'px)'; });
-          void par.offsetHeight;
-          oth.forEach(function (c, i2) { if (Math.abs(dl[i2]) > 1) { c.style.transition = 'transform .18s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; } }); mine.forEach(function (c) { c.style.transform = 'translateY(' + (ev.clientY - startY) + 'px)'; }); break;
-        }
-      }
+      lastEv = ev; var dy = ev.clientY - startY + (scEl ? scEl.scrollTop - st0 : 0), cy = c0 + dy;
+      mine.forEach(function (c) { c.style.transform = 'translateY(' + dy + 'px)'; });
+      var nw = pass.slice(), j;
+      for (j = 0; j < n; j++) { if (j === gi) continue; var was = pass[j];
+        nw[j] = j < gi ? (was ? !(cy > mid[j] + HY) : cy < mid[j] - HY) : (was ? !(cy < mid[j] - HY) : cy > mid[j] + HY); }
+      for (j = gi - 1; j >= 0; j--) if (j < gi - 1 && !nw[j + 1]) nw[j] = false; /* متتالية: لا يُتجاوز جار قبل الأقرب منه */
+      for (j = gi + 1; j < n; j++) if (j > gi + 1 && !nw[j - 1]) nw[j] = false;
+      for (j = 0; j < n; j++) { if (j === gi || nw[j] === pass[j]) continue; pass[j] = nw[j]; moved = true;
+        var sh = pass[j] ? (j < gi ? S : -S) : 0; G[j].els.forEach(function (c) { c.style.transform = sh ? 'translateY(' + sh + 'px)' : ''; }); }
     };
+    /* تمرير الحافة: سرعة تتدرّج من الصفر (تربيعيًا) بتراكم كسري؛ لا قفزة بمجرد لمس الحافة */
+    var edge = function () { if (!scEl || !lastEv) return; var r = scEl.getBoundingClientRect(), y = lastEv.clientY, dp = y < r.top + ZN ? -(r.top + ZN - y) : y > r.bottom - ZN ? y - (r.bottom - ZN) : 0; if (!dp) { acc = 0; return; } var f = Math.min(1, Math.abs(dp) / ZN); acc += (dp < 0 ? -1 : 1) * MX * f * f; var d = acc < 0 ? Math.ceil(acc) : Math.floor(acc); if (!d) return; acc -= d; var b0 = scEl.scrollTop; scEl.scrollTop += d; if (scEl.scrollTop !== b0) mv(lastEv); };
     var up = function () {
-      clearInterval(tick); if (scEl) scEl.style.overflowAnchor = ''; document.removeEventListener('touchmove', nt); document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
+      clearInterval(tick); document.removeEventListener('touchmove', nt); document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
       if (raf) { cancelAnimationFrame(raf); raf = 0; if (lastEv) mv(lastEv); }
-      /* الإفلات: الصف المسحوب يستقر في موضعه بحركة قصيرة ثم يُحفظ الترتيب */
-      var fin = function () { all.forEach(function (c) { c.style.transition = ''; c.style.transform = ''; c.style.position = ''; c.style.zIndex = ''; c.style.willChange = ''; c.style.background = ''; c.style.boxShadow = ''; c.style.borderRadius = ''; }); if (ids.join(',') !== orig && window.__reorder) window.__reorder(ids); };
-      if (moved) { mine.forEach(function (c) { c.style.transition = 'transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s'; c.style.transform = ''; c.style.boxShadow = '0 0 0 rgba(0,0,0,0)'; }); setTimeout(fin, 170); } else fin();
+      var nid = [], j; for (j = 0; j < gi; j++) if (!pass[j]) nid.push(ids[j]); for (j = gi + 1; j < n; j++) if (pass[j]) nid.push(ids[j]); nid.push(did); for (j = 0; j < gi; j++) if (pass[j]) nid.push(ids[j]); for (j = gi + 1; j < n; j++) if (!pass[j]) nid.push(ids[j]);
+      var dest = 0, jl = -1, jf = -1; for (j = gi + 1; j < n; j++) if (pass[j]) jl = j; for (j = gi - 1; j >= 0; j--) if (pass[j]) jf = j;
+      if (jl >= 0) dest = G[jl].bot - span - me.top; else if (jf >= 0) dest = G[jf].top - me.top;
+      var fin = function () {
+        if (nid.join(',') !== orig && window.__reorder) window.__reorder(nid);
+        all.forEach(function (c) { c.style.transition = 'none'; c.style.transform = ''; c.style.position = ''; c.style.zIndex = ''; c.style.willChange = ''; c.style.background = ''; c.style.boxShadow = ''; c.style.borderRadius = ''; });
+        if (scEl) scEl.style.overflowAnchor = ''; requestAnimationFrame(function () { all.forEach(function (c) { c.style.transition = ''; }); });
+      };
+      /* الإفلات: الصف المسحوب يستقر في خانته بحركة قصيرة ثم يُحفظ الترتيب */
+      if (moved) { mine.forEach(function (c) { c.style.transition = 'transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s'; c.style.transform = 'translateY(' + dest + 'px)'; c.style.boxShadow = '0 0 0 rgba(0,0,0,0)'; }); setTimeout(fin, 170); } else fin();
     };
-    /* الاستماع على المستند لا على المقبض: إعادة إدراج الصف في التبديل تُسقط التقاط اللمس عن المقبض فتتقطع الحركات (ارتجاف)؛ والحركات تُجمَّع في إطار واحد */
-    var pid = e.pointerId, raf = 0;
+    /* الاستماع على المستند لا على المقبض، والحركات تُجمَّع في إطار واحد */
+    var pid = e.pointerId;
     var onMove = function (ev) { if (ev.pointerId !== pid) return; lastEv = ev; if (!raf) raf = requestAnimationFrame(function () { raf = 0; if (lastEv) mv(lastEv); }); };
     var onUp = function (ev) { if (ev.pointerId !== pid) return; up(); };
     tick = setInterval(edge, 16); document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp); document.addEventListener('pointercancel', onUp);
