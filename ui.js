@@ -297,13 +297,18 @@ function mount(el, props) {
     mine.forEach(function (c) { c.style.position = 'relative'; c.style.zIndex = '5'; c.style.willChange = 'transform'; c.style.background = '#F3F7F4'; c.style.boxShadow = '0 6px 18px rgba(0,0,0,.18)'; c.style.borderRadius = '12px'; });
     var natTop = function () { mine.forEach(function (c) { c.style.transform = ''; }); return mine[0].getBoundingClientRect().top; };
     var lastEv = null, scEl = h.closest('[style*="overflow-y:auto"]'), tick = 0;
-    var edge = function () { if (!scEl || !lastEv) return; var r = scEl.getBoundingClientRect(), y = lastEv.clientY, d = y < r.top + 70 ? -Math.ceil((r.top + 70 - y) / 5) : y > r.bottom - 70 ? Math.ceil((y - (r.bottom - 70)) / 5) : 0; if (!d) return; var b0 = scEl.scrollTop; scEl.scrollTop += d; var a = scEl.scrollTop - b0; if (a) { startY -= a; mv(lastEv); } };
+    /* تمرير الحافة: سرعة تتدرّج من الصفر (تربيعيًا) بتراكم كسري؛ لا قفزة 1px/إطار بمجرد لمس الحافة فتتأرجح مع اهتزاز اليد */
+    var acc = 0, ZN = 64, MX = 16;
+    var edge = function () { if (!scEl || !lastEv) return; var r = scEl.getBoundingClientRect(), y = lastEv.clientY, dp = y < r.top + ZN ? -(r.top + ZN - y) : y > r.bottom - ZN ? y - (r.bottom - ZN) : 0; if (!dp) { acc = 0; return; } var f = Math.min(1, Math.abs(dp) / ZN); acc += (dp < 0 ? -1 : 1) * MX * f * f; var d = acc < 0 ? Math.ceil(acc) : Math.floor(acc); if (!d) return; acc -= d; var b0 = scEl.scrollTop; scEl.scrollTop += d; var a = scEl.scrollTop - b0; if (a) { startY -= a; mv(lastEv); } };
+    if (scEl) scEl.style.overflowAnchor = 'none';
     var mv = function (ev) {
       lastEv = ev; var dy = ev.clientY - startY; mine.forEach(function (c) { c.style.transform = 'translateY(' + dy + 'px)'; });
-      var r0 = mine[0].getBoundingClientRect(), r1 = mine[mine.length - 1].getBoundingClientRect(), cy = (r0.top + r1.bottom) / 2;
+      /* العتبة من مواضع التخطيط (offsetTop) لا المرئية: الجار المنزلق مرئيًا يبدأ من العتبة نفسها فيعيد أي اهتزاز بسيط التبديل فورًا (ارتجاف) */
+      var lt = function (g) { return g[0].offsetTop; }, lb = function (g) { var l = g[g.length - 1]; return l.offsetTop + l.offsetHeight; };
+      var cy = (lt(mine) + lb(mine)) / 2 + dy;
       for (var k = 0; k < ids.length; k++) {
-        var d = ids[k]; if (d === did) continue; var g = grp(d), t = g[0].getBoundingClientRect().top, b = g[g.length - 1].getBoundingClientRect().bottom;
-        var mid = (t + b) / 2, mi0 = ids.indexOf(did);
+        var d = ids[k]; if (d === did) continue; var g = grp(d);
+        var mid = (lt(g) + lb(g)) / 2, mi0 = ids.indexOf(did);
         if (k < mi0 ? cy < mid : cy > mid) { /* يتبدّل عند تجاوز منتصف الجار فقط (لا اهتزاز) */
           var mi = ids.indexOf(did), ref, before;
           /* الجيران ينزلقون إلى مواضعهم الجديدة (FLIP) بدل القفز دفعة واحدة */
@@ -320,7 +325,7 @@ function mount(el, props) {
       }
     };
     var up = function () {
-      clearInterval(tick); document.removeEventListener('touchmove', nt); document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
+      clearInterval(tick); if (scEl) scEl.style.overflowAnchor = ''; document.removeEventListener('touchmove', nt); document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
       if (raf) { cancelAnimationFrame(raf); raf = 0; if (lastEv) mv(lastEv); }
       /* الإفلات: الصف المسحوب يستقر في موضعه بحركة قصيرة ثم يُحفظ الترتيب */
       var fin = function () { all.forEach(function (c) { c.style.transition = ''; c.style.transform = ''; c.style.position = ''; c.style.zIndex = ''; c.style.willChange = ''; c.style.background = ''; c.style.boxShadow = ''; c.style.borderRadius = ''; }); if (ids.join(',') !== orig && window.__reorder) window.__reorder(ids); };
