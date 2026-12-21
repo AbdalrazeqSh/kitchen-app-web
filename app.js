@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.363';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.364';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3467,7 +3467,7 @@ function ocrPrep(file) {
 function ocrKnownCodes() { return Object.keys((S.settings && S.settings.itemCodes) || {}); }
 function ocrLev1(a, b) { if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false; var i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i); }
 /* ---- جدول بلا أكواد (اسم عربي + كمية + وزن): تُقرأ الأسماء بلغة العربية وتُطابَق بالأصناف تقريبيًا، وكل مطابقة تقريبية «تأكد من الصنف» ---- */
-var OCR_NOISE = { 'كع': 1, 'كغ': 1, 'كم': 1, 'كجم': 1, 'خع': 1, 'كيلو': 1 };
+var OCR_NOISE = { 'كع': 1, 'كغ': 1, 'كم': 1, 'كجم': 1, 'خع': 1, 'كيلو': 1, 'عبوة': 1, 'عبوه': 1, 'لتر': 1, 'الوحدة': 1 };
 function ocrNameOf(rest) { return (String(rest).replace(/[٠-٩]/g, ' ').match(/[؀-ۿ]+/g) || []).filter(function (x) { return x.length > 1 && !OCR_NOISE[x]; }).join(' '); }
 function ocrNw(x) { return norm(String(x).replace(/\([^)]*\)/g, ' ')).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^؀-ۿ\s]/g, ' ').split(/\s+/).filter(Boolean).map(function (w) { return w.replace(/^ال/, ''); }).filter(function (w) { return w.length > 1; }); }
 var OCR_GEN = { 'معلب': 1, 'معلبه': 1, 'علب': 1, 'علبه': 1, 'طازج': 1, 'مطحون': 1, 'مطحونه': 1, 'قطع': 1, 'شرائح': 1 };
@@ -3492,6 +3492,17 @@ function ocrRows(text, byName) {
   var rows = [], total = null, rq = (/RQ\d{4,}/.exec(text) || [''])[0], wck = /WCK/i.test(text), known = ocrKnownCodes();
   String(text || '').split('\n').forEach(function (ln) {
     /* جدول أعمدته معكوسة (الاسم ثم pack ثم الكمية ثم وزن الوحدة ملتصقًا بالوزن الكلي «9.60672.00»): الكمية بعد pack لا قبلها؛ الوزن الكلي = الكمية × وزن الوحدة فلا يهمّ التصاقه ولا نقطة مفقودة (المالك 2026-11-30: «ما لقى أي سطر») */
+    /* جدول عربي بوحدة «عبوة» لا «pack» (أعمدته: الوزن الكلي، وزن الوحدة، الكمية، الصنف، الوحدة، #): أول ثلاثة أرقام في السطر؛ الوزن الكلي = الكمية × وزن الوحدة يصحّح رقمًا مقروءًا خطأ (342 قُرئ 312)؛ وسطر «مجموع الطلب» يحمل إجمالي الوزن بخانة عشرية واحدة (المالك 2026-12-21: «مش راضي يقراها») */
+    if (byName && !/pack/i.test(ln)) {
+      var cl = ln.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[٠-٩]/g, ' ');
+      if (/مجموع/.test(cl)) { var tn = /^\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/.exec(cl); if (tn) total = parseFloat(tn[1].replace(/,/g, '')); return; }
+      var ar = /^\s*(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)(?=\s)/.exec(cl);
+      if (ar && /عبو[ةه]/.test(cl)) {
+        var n3 = [ar[1], ar[2], ar[3]].map(function (x) { return parseFloat(x.replace(/,/g, '')); }), q3 = n3[2], u3 = n3[1], t3 = n3[0];
+        if (q3 > 0 && u3 > 0) { if (Math.abs(q3 * u3 - t3) > 0.011) t3 = r2(q3 * u3); rows.push({ code: '', codeOk: false, name: ocrNameOf(cl.slice(ar[0].length).replace(/\([^)\n]*\)?/g, ' ')), packs: q3, w: t3 }); }
+        return;
+      }
+    }
     if (byName) {
       var pi = ln.search(/pack/i), tl = pi >= 0 ? ln.slice(pi + 4).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\([^)\n]*\)?/g, ' ') : '', tm2 = pi >= 0 ? /(\d+)\s+(\d{1,3}\.\d{2})\s*[\d,]*(?:\.\d{1,2})?\s*$/.exec(tl) : null;
       if (tm2) { var pk2 = parseInt(tm2[1], 10), tw2 = r2(pk2 * parseFloat(tm2[2])); if (pk2 > 0 && tw2 > 0) rows.push({ code: '', codeOk: false, name: ocrNameOf(ln.slice(0, pi)), packs: pk2, w: tw2 }); return; }
