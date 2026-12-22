@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.370';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.371';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1126,9 +1126,11 @@ function quickStartPlan(p) {
 
 /* ---------- نسخة الشيف (بلا أسعار): مستند واحد لكل الحالات (مخططة، قيد الإعداد، مسجّلة) نصًّا وصورة، بخيارات الأقسام والطبخات ---------- */
 function chefRow(it, qty, pots, fixed, rm, rq) {
-  var pk = packFull(it, qty), neg = rm < -0.0001, rt = rq != null && Math.abs(rq - qty) > 0.0001 ? 'حسب الوصفة ' + qtyU(rq, it.unit) : ''; /* توصية الوصفة الإجمالية تظهر للشيف تحت الصنف بخط صغير حين تخالف المكتوب */
-  return { rtxt: rt, id: it.id, q: qty, rmv: rm, name: it.name, tot: qtyU(qty, it.unit), pack: pk, per: pots > 1 && !fixed ? perTxt(qty, pots, it.unit) : '', rem: (neg ? '−' : '') + qtyU(Math.abs(rm), it.unit), neg: neg, rpack: packFull(it, Math.abs(rm)) };
+  var pk = packFull(it, qty), neg = rm < -0.0001, rd = rq != null && Math.abs(rq - qty) > 0.0001; /* توصية الوصفة (للقدر والإجمالي) تظهر للشيف في عمود «الوصفة» حين تخالف المطلوب */
+  return { rtot: rd ? qtyU(rq, it.unit) : '', rper: rd && pots > 1 && !fixed ? perTxt(rq, pots, it.unit) : '', id: it.id, q: qty, rmv: rm, name: it.name, tot: qtyU(qty, it.unit), pack: pk, per: pots > 1 && !fixed ? perTxt(qty, pots, it.unit) : '', rem: (neg ? '−' : '') + qtyU(Math.abs(rm), it.unit), neg: neg, rpack: packFull(it, Math.abs(rm)) };
 }
+/* عمود «الوصفة» يظهر فقط إن خالف سطر واحد على الأقل مطلوبه الوصفة؛ وإلا تبقى الأعمدة مفردة (للقدر، الإجمالي) */
+function chefRcol(bk) { return !bk.noRem && !bk.noPer && bk.rows.some(function (w) { return !!w.rtot; }); }
 function chefSpecPlan(p) {
   var r = rec(p.recipeId), sc = E.scaleRecipe(r, p.pots, p), af = planAfter(p), bs = {}; E.scaleRecipe(r, p.pots).forEach(function (z) { bs[z.item] = z.qty; });
   return { name: r.name, date: p.date, pots: p.pots, r: r, rows: spiceLast(sc).map(function (l) { return chefRow(item(l.item), l.qty, p.pots, l.fixed, af[l.item] != null ? af[l.item] : 0, bs[l.item]); }),
@@ -1180,7 +1182,7 @@ function chefText(sp0) {
     L.push('');
     if (bk.t === 'mats') {
       L.push((bk.title || 'المكوّنات') + ':');
-      bk.rows.forEach(function (w) { if (bk.noRem) { L.push('• ' + w.name + ': ' + w.tot + (w.note ? ' — ' + w.note : '') + (w.rtxt ? ' (' + w.rtxt + ')' : '')); return; } L.push('• ' + w.name + ': ' + (w.per ? 'للقدر ' + w.per + ' — ' : '') + 'الإجمالي ' + w.tot + (w.pack ? ' (' + w.pack + ')' : '') + (w.rtxt ? ' — ' + w.rtxt : '') + ' — المتبقي ' + w.rem + (w.rpack ? ' (' + w.rpack + ')' : '')); });
+      bk.rows.forEach(function (w) { if (bk.noRem) { L.push('• ' + w.name + ': ' + w.tot + (w.note ? ' — ' + w.note : '') + ''); return; } L.push('• ' + w.name + ': ' + (w.per ? 'للقدر ' + w.per + (w.rper ? ' (الوصفة ' + w.rper + ')' : '') + ' — ' : '') + 'الإجمالي ' + w.tot + (w.pack ? ' (' + w.pack + ')' : '') + (w.rtot ? ' (الوصفة ' + w.rtot + ')' : '') + ' — المتبقي ' + w.rem + (w.rpack ? ' (' + w.rpack + ')' : '')); });
     } else if (bk.t === 'dist') {
       L.push(bk.title + ':'); bk.rows.forEach(function (d) { L.push('• ' + d.name + ' ' + d.n + (d.types ? ' — ' + d.types : '')); }); L.push('الإجمالي ' + bk.total);
     } else L.push(bk.lines.join('\n\n'));
@@ -1190,7 +1192,7 @@ function chefText(sp0) {
 function chefCanvas(sp0) {
   var sp = chefDoc(sp0), W = 840, PAD = 36, F = "'IBM Plex Sans Arabic', sans-serif", RH = 60, hdr = 130, GAP = 14, i;
   var hOf = function (bk) {
-    if (bk.t === 'mats') return (bk.title ? 58 : 0) + 56 + bk.rows.length * RH + GAP;
+    if (bk.t === 'mats') return (bk.title ? 58 : 0) + (chefRcol(bk) ? 88 : 56) + bk.rows.length * RH + GAP;
     if (bk.t === 'dist') return 60 + bk.rows.reduce(function (a, d) { return a + (d.types ? 74 : 54); }, 0) + 60 + GAP;
     return 14 + bk.lines.length * 46 + GAP;
   };
@@ -1206,16 +1208,39 @@ function chefCanvas(sp0) {
     var top = y;
     if (bk.t === 'mats') {
       if (bk.title) { x.fillStyle = '#14563A'; x.textAlign = 'right'; fit(bk.title, W - 2 * PAD, 30, 700); x.fillText(bk.title, W - PAD, top + 38); top += 58; }
-      var yy = top + 40; x.fillStyle = '#5B6660'; x.font = '600 22px ' + F;
-      x.textAlign = 'right'; x.fillText('الصنف', W - PAD, yy); if (bk.noRem) { x.textAlign = 'center'; x.fillText('الكمية', W * 0.4, yy); } else { x.textAlign = 'center'; if (!bk.noPer) x.fillText('للقدر', W * 0.56, yy); x.fillText('الإجمالي', W * 0.36, yy); x.textAlign = 'left'; x.fillText('المتبقي', PAD, yy); } yy += 16;
+      var R = chefRcol(bk), HP = bk.rows.some(function (w) { return !!w.per; }), yy, hh = R ? 88 : 56;
+      /* مواضع الأعمدة حين يظهر عمود «الوصفة»: [من, إلى] لكل عمود فرعي؛ المتبقي على اليسار والصنف على اليمين */
+      var Z = { tr: [166, 276], tq: [276, 406], pr: [412, 502], pq: [502, 632] }, mid = function (z) { return (z[0] + z[1]) / 2; };
+      var cell = function (t, z, y0, px, wt, col, wmax) { if (!t) return; var zz = px; x.font = wt + ' ' + zz + 'px ' + F; while (zz > 12 && x.measureText(t).width > (wmax || z[1] - z[0] - 6)) { zz -= 1; x.font = wt + ' ' + zz + 'px ' + F; } x.fillStyle = col; x.textAlign = 'center'; x.fillText(t, mid(z), y0); };
+      if (R) {
+        var blocks = HP ? [['للقدر', Z.pr[0], Z.pq[1]], ['الإجمالي', Z.tr[0], Z.tq[1]]] : [['الإجمالي', Z.tr[0], Z.tq[1]]], rowsH = hh + bk.rows.length * RH - 4;
+        blocks.forEach(function (g) { x.fillStyle = '#E6EDE7'; x.beginPath(); x.moveTo(g[1] + 14, top + 4); x.lineTo(g[2] - 14, top + 4); x.quadraticCurveTo(g[2], top + 4, g[2], top + 18); x.lineTo(g[2], top + 4 + rowsH); x.lineTo(g[1], top + 4 + rowsH); x.lineTo(g[1], top + 18); x.quadraticCurveTo(g[1], top + 4, g[1] + 14, top + 4); x.fill(); x.fillStyle = '#14563A'; x.font = '700 23px ' + F; x.textAlign = 'center'; x.fillText(g[0], (g[1] + g[2]) / 2, top + 34); });
+        x.fillStyle = '#6A7A6E'; x.font = '500 19px ' + F; x.textAlign = 'center';
+        if (HP) { x.fillText('الوصفة', mid(Z.pr), top + 70); x.fillText('المطلوب', mid(Z.pq), top + 70); } x.fillText('الوصفة', mid(Z.tr), top + 70); x.fillText('المطلوب', mid(Z.tq), top + 70);
+        x.fillStyle = '#5B6660'; x.font = '600 22px ' + F; x.textAlign = 'right'; x.fillText('الصنف', W - PAD, top + 70); x.textAlign = 'left'; x.fillText('المتبقي', PAD, top + 70);
+      } else {
+        yy = top + 40; x.fillStyle = '#5B6660'; x.font = '600 22px ' + F;
+        x.textAlign = 'right'; x.fillText('الصنف', W - PAD, yy); if (bk.noRem) { x.textAlign = 'center'; x.fillText('الكمية', W * 0.4, yy); } else { x.textAlign = 'center'; if (!bk.noPer) x.fillText('للقدر', W * 0.56, yy); x.fillText('الإجمالي', W * 0.36, yy); x.textAlign = 'left'; x.fillText('المتبقي', PAD, yy); }
+      }
+      yy = top + hh;
       bk.rows.forEach(function (rw, k) {
         if (k % 2 === 0) { x.fillStyle = '#F4F6F2'; x.fillRect(0, yy, W, RH); }
-        x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '700 28px ' + F; x.fillText(rw.name, W - PAD, yy + (rw.rtxt ? 30 : 38)); if (rw.rtxt) { x.fillStyle = '#5B6660'; x.font = '500 19px ' + F; x.fillText(rw.rtxt, W - PAD, yy + 52); x.fillStyle = '#1B2421'; }
+        if (R) {
+          (HP ? [Z.pr[0], Z.pq[1]] : []).concat([Z.tr[0], Z.tq[1]]).reduce(function (acc, v, i2, arr) { if (i2 % 2 === 0) { x.fillStyle = k % 2 === 0 ? '#E6EDE7' : '#EEF3EE'; x.fillRect(v, yy, arr[i2 + 1] - v, RH); } return acc; }, 0);
+          var mm = rw.name.match(/^(.*?)\s*(\([^)]*\))$/), nm = mm ? mm[1] : rw.name, nw = HP ? 160 : 380;
+          x.fillStyle = '#1B2421'; x.textAlign = 'right'; var zf = 28; x.font = '700 ' + zf + 'px ' + F; while (zf > 18 && x.measureText(nm).width > nw) { zf -= 1; x.font = '700 ' + zf + 'px ' + F; } x.fillText(nm, W - PAD, yy + (mm ? 30 : 38));
+          if (mm) { x.fillStyle = '#5B6660'; x.font = '500 19px ' + F; x.fillText(mm[2], W - PAD, yy + 52); }
+          if (HP) { cell(rw.rper, Z.pr, yy + 38, 21, 500, '#8A948C'); cell(rw.per, Z.pq, yy + 38, 24, 600, '#1B2421', 124); }
+          cell(rw.rtot, Z.tr, yy + 38, 21, 500, '#8A948C'); cell(rw.tot, Z.tq, yy + (rw.pack ? 30 : 38), 24, 600, '#1B2421', 124); if (rw.pack) cell(rw.pack, Z.tq, yy + 52, 17, 500, '#5B6660', 124);
+          x.textAlign = 'left'; x.fillStyle = rw.neg ? '#B3261E' : '#14563A'; x.font = '700 25px ' + F; x.fillText(rw.rem, PAD, yy + (rw.rpack ? 30 : 38)); if (rw.rpack) { x.font = '500 19px ' + F; x.fillText(rw.rpack, PAD, yy + 52); } yy += RH; return;
+        }
+        x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '700 28px ' + F; x.fillText(rw.name, W - PAD, yy + 38);
         if (bk.noRem) { x.textAlign = 'center'; x.font = '700 26px ' + F; x.fillText(rw.tot, W * 0.4, yy + 38); if (rw.note) { x.textAlign = 'left'; x.fillStyle = '#5B6660'; x.font = '500 21px ' + F; x.fillText(rw.note, PAD, yy + 38); } yy += RH; return; }
         x.textAlign = 'center'; x.font = '600 25px ' + F; x.fillText(rw.tot, W * 0.36, yy + (rw.pack ? 30 : 38)); if (rw.pack) { x.fillStyle = '#5B6660'; x.font = '500 19px ' + F; x.fillText(rw.pack, W * 0.36, yy + 52); }
         x.fillStyle = '#5B6660'; x.font = '500 23px ' + F; x.fillText(rw.per, W * 0.56, yy + 38);
         x.textAlign = 'left'; x.fillStyle = rw.neg ? '#B3261E' : '#14563A'; x.font = '700 25px ' + F; x.fillText(rw.rem, PAD, yy + (rw.rpack ? 30 : 38)); if (rw.rpack) { x.font = '500 19px ' + F; x.fillText(rw.rpack, PAD, yy + 52); } yy += RH;
       });
+      if (R) { x.save(); x.strokeStyle = '#BFCBC2'; x.lineWidth = 2; x.setLineDash([6, 6]); (HP ? [Z.pr[1]] : []).concat([Z.tr[1]]).forEach(function (vx) { x.beginPath(); x.moveTo(vx, top + 56); x.lineTo(vx, top + hh + bk.rows.length * RH); x.stroke(); }); x.restore(); }
     } else if (bk.t === 'dist') {
       var dy = top + 46; x.fillStyle = '#14563A'; x.textAlign = 'right'; x.font = '700 30px ' + F; x.fillText(bk.title, W - PAD, dy); dy += 14;
       bk.rows.forEach(function (d, k) {
@@ -8515,7 +8540,7 @@ load().then(function () { runMigrations(); return mergeHistory(); }).then(mergeM
   window.__BOOTED = true; try { localStorage.removeItem('kitchen_upd_try'); } catch (e) {} // اكتمل البدء: الحزمة المحدَّثة سليمة
   setTimeout(function () { checkUpdate(); }, 4000);
 }).catch(function (er) { if (window.__UPD && !window.__BOOTED) { try { var u = JSON.parse(localStorage.getItem('kitchen_upd') || 'null'); if (u) localStorage.setItem('kitchen_upd_bad', u.ver); localStorage.removeItem('kitchen_upd'); localStorage.removeItem('kitchen_upd_try'); } catch (e2) {} location.reload(); return; } $('app').textContent = 'تعذّر تحميل البيانات: ' + er.message; });
-window.__kitchen = { fx: { startRepeat: startRepeat, saleNote: saleNote, saleFix: saleFix, gwHamPull: gwHamPull, doLinkWorker: doLinkWorker, wrSetRange: wrSetRange, wrRange: wrRange, wrPresets: wrPresets, ownSetRange: ownSetRange, ownRange: ownRange, ownPresets: ownPresets, achSetRange: achSetRange, achRange: achRange, fsMSave: fsMSave, fsMLoad: fsMLoad, wstOpen: wstOpen, E: E, finData: finData, catParts: catParts, payFund: payFund, funds: funds, hasCur: hasCur, today: today, wrData: wrData, ownData: ownData, salesAll: salesAll, doSaleVoid: doSaleVoid, saleOpenNew: saleOpenNew, fmOn: fmOn, openSh: openSh, saleReceive: saleReceive }, ownPdf: function (f, t) { return u8b64(pdfA4Pages(ownCanvas(ownData(f, t), ownOpts()))); }, ownImg: function (f, t, mode) { var o = ownOpts(); if (mode) o.det = mode; return ownCanvas(ownData(f, t), o).toDataURL('image/png'); }, ownTxt: function (f, t) { return ownText(ownData(f, t), ownOpts()); }, fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
+window.__kitchen = { fx: { chefCanvas: chefCanvas, chefText: chefText, chefRow: chefRow, chefCompose: chefCompose, startRepeat: startRepeat, saleNote: saleNote, saleFix: saleFix, gwHamPull: gwHamPull, doLinkWorker: doLinkWorker, wrSetRange: wrSetRange, wrRange: wrRange, wrPresets: wrPresets, ownSetRange: ownSetRange, ownRange: ownRange, ownPresets: ownPresets, achSetRange: achSetRange, achRange: achRange, fsMSave: fsMSave, fsMLoad: fsMLoad, wstOpen: wstOpen, E: E, finData: finData, catParts: catParts, payFund: payFund, funds: funds, hasCur: hasCur, today: today, wrData: wrData, ownData: ownData, salesAll: salesAll, doSaleVoid: doSaleVoid, saleOpenNew: saleOpenNew, fmOn: fmOn, openSh: openSh, saleReceive: saleReceive }, ownPdf: function (f, t) { return u8b64(pdfA4Pages(ownCanvas(ownData(f, t), ownOpts()))); }, ownImg: function (f, t, mode) { var o = ownOpts(); if (mode) o.det = mode; return ownCanvas(ownData(f, t), o).toDataURL('image/png'); }, ownTxt: function (f, t) { return ownText(ownData(f, t), ownOpts()); }, fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
 
 /* ===== 06u-update.js ===== */
 /* ---------- التحديث الصامت للواجهة ----------
