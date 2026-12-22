@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.371';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.372';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -618,9 +618,9 @@ function fPick(k, nk) { var v = fv(k); return v === '__new' ? (fv(nk) || '').tri
 function fSelect(k, label, opts, sel, closedLabel) {
   var ok = k + '_o', open = fv(ok) === '1', cur = opts.filter(function (o) { return o[0] === sel; })[0] || opts[0], f = fChips(k, label, opts, undefined, true);
   var tog = function () { A.form[ok] = open ? '' : '1'; render(); };
-  f.isChips = false; f.isDD = true; f.fd = 'row'; f.ai = 'center'; f.gp = '12px'; f.lf = 'none'; f.ddOpen = open; f.ddToggle = tog;
+  f.isChips = false; f.isDD = true; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = 'none'; f.ddOpen = open; f.ddToggle = tog;
   f.ddLabel = closedLabel || (sel === '' || sel == null ? 'اختر…' : cur[1]);
-  f.ddOpts = opts.map(function (o) { var on = sel !== '' && sel != null ? o[0] === cur[0] : o[0] === ''; return { label: o[1], bg: on ? '#EAF3EE' : '#fff', fg: on ? '#14563A' : '#1B2421', fw: on ? '500' : '400', go: function () { A.form[k] = o[0]; A.form[ok] = ''; render(); } }; });
+  f.ddOpts = opts.map(function (o) { var on = sel !== '' && sel != null ? o[0] === cur[0] : o[0] === ''; return { label: o[1], bg: on ? '#EAF3EE' : '#fff', fg: on ? '#14563A' : '#1B2421', fw: on ? '500' : '400', ckd: on ? 'block' : 'none', go: function () { A.form[k] = o[0]; A.form[ok] = ''; render(); } }; });
   return f; /* قائمة منسدلة حقيقية تطفو فوق الصفحة ولا تدفع ما تحتها (المالك 2026-11-18) */
 }
 function fChips(k, label, opts, hint, raw) {
@@ -2371,11 +2371,21 @@ function tkSheet(sh) {
     case 'tkWho': {
       var o2 = tkOf(sh.oid); if (!o2) { R = { title: 'عامل', rows: [] }; break; }
       var P2 = tkPts(false), td2 = today(), list = activeW().slice().sort(function (a, b) { var aa = tkAbs(a.id, td2) ? 1 : 0, bb = tkAbs(b.id, td2) ? 1 : 0; if (aa !== bb) return aa - bb; return ((P2[a.id] || { p: 0 }).p) - ((P2[b.id] || { p: 0 }).p); });
-      R = { title: sh.mode === 'swap' ? 'تبديل العامل' : 'من أنجزها', rows: list.map(function (w) {
+      var rows2 = list.map(function (w) {
         return X({ title: w.name, sub: 'نصيبه ' + ((P2[w.id] || { p: 0 }).p), tag: tkAbs(w.id, td2) ? 'غائب' : '', tagTone: 'mute', go: function () {
           var s = o2.slots[sh.i]; if (!s) return;
           if (sh.mode === 'swap') { s.was = s.w || s.was; s.w = w.id; save(); shBack1(); } else { s.st = 'done'; s.on = td2; s.by = w.id !== s.w ? w.id : ''; if (!s.w) s.by = w.id; save(); shBack1(); } } });
-      }) };
+      });
+      R = { title: sh.mode === 'swap' ? 'تبديل العامل' : 'من أنجزها', rows: rows2 };
+      if (sh.mode === 'swap') { /* تبديل متبادل: يأخذ العامل هذه الخانة ويأخذ صاحبها الأصلي خانته (بلا زيادة على أحد) */
+        var me = o2.slots[sh.i], mw = me && tkWho(me), sw = [];
+        tkAll().forEach(function (o3) { if (o3.id === o2.id || tkEnd(o3) < td2 || tkEnd(o3) > cIso(7)) return; o3.slots.forEach(function (s3, j) { var w3 = s3.st ? '' : tkWho(s3); if (w3 && w3 !== mw) sw.push({ o: o3, j: j, w: w3 }); }); });
+        if (sw.length && mw) R.rows = rows2.concat([X({ title: 'تبديل مع…', sect: true })]).concat(sw.slice(0, 20).map(function (z) {
+          return X({ title: tkName(z.w), sub: z.o.title + ' · ' + (z.o.per === 'w' ? 'هذا الأسبوع' : dlabel(z.o.date)), chev: true, go: function () {
+            var s1 = o2.slots[sh.i], s2 = z.o.slots[z.j]; if (!s1 || !s2) return; var w1 = tkWho(s1), w2 = tkWho(s2);
+            s1.was = w1 || s1.was; s2.was = w2 || s2.was; s1.w = w2; s2.w = w1; save(); say('تم التبديل'); shBack1(); } });
+        }));
+      }
       break;
     }
     case 'tkRuleView': {
