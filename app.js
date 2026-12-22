@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.369';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.370';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2226,14 +2226,14 @@ function tkNames(o) {
   if (e) a.push(e === 1 && o.slots.length === 1 ? 'أي عامل' : 'أي ' + pl(e, 'عامل واحد', '', 'عمال'));
   return a.join(' و ');
 }
-function tkFreq(r) { return r.per === 'd' ? 'يوميًا' : r.per === 'w' ? 'أسبوعيًا' : CAL_DN[+r.dow]; }
+function tkFreq(r) { return r.per === 'd' ? 'كل يوم' : r.per === 'w' ? 'كل أسبوع' : 'كل ' + CAL_DN[+r.dow]; }
+function tkRuleSub(r) { return tkFreq(r) + ' · ' + pl(r.n || 1, 'عامل واحد', '', 'عمال') + (r.pool === 'all' ? '' : ' من مجموعة'); }
 function tkRow(o) {
   var done = tkDone(o), td = today(), late = !done && !!o.date && tkEnd(o) < td, c = tkCnt(o), t = o.slots.length, sub = [tkNames(o)];
   if (!o.r && o.date && o.date !== td) sub.push(dlabel(o.date));
   return X({ icon: done ? 'i-check' : 'i-dot', icTone: done ? 'mute' : 'info', title: o.title, sub: sub.join(' · '), tag: done ? 'تمّ' : late ? 'متأخر' : t > 1 && c ? 'تمّ ' + c + ' من ' + t : '', tagTone: done ? 'mute' : late ? 'info' : 'mute', chev: true, go: function () { openSh({ t: 'tkOcc', id: o.id }); } });
 }
-function tkNew() { openSh({ t: 'tkEdit', id: '' }, { title: '', when: 'd', dsel: '0', date: '', who: 'any', w1: '', wp: '', n: '1', wt: '1', note: '' }); }
-function tkNewRule() { openSh({ t: 'tkRule', id: '' }, { title: '', per: 'd', dow: '6', pool: 'all', wp: '', n: '2', wt: '1' }); }
+function tkNew() { openSh({ t: 'tkEdit', id: '' }, { rep: '0', title: '', dsel: '0', date: '', who: 'any', need: 'all', wp: '', n: '1', per: 'd', dow: '6', wt: '1', note: '' }); }
 function pgTasks() {
   var wf = A.tkw || '', L = tkLists(wf), bl = [], nw = activeW().length;
   bl.push(B('rows', { title: 'اليوم' + (L.today.length ? ' (' + L.today.length + ')' : ''), act: 'مهمة', actGo: tkNew, items: L.today.map(tkRow), empty: 'لا مهام اليوم' }));
@@ -2241,45 +2241,47 @@ function pgTasks() {
   if (L.next.length) bl.push(B('rows', { title: 'قادمة', items: L.next.map(tkRow) }));
   if (L.any.length) bl.push(B('rows', { title: 'في أي وقت', items: L.any.map(tkRow) }));
   if (!wf) {
-    bl.push(B('rows', { title: 'الدورية', act: 'دورية', actGo: tkNewRule, items: S.tkr.map(function (r) {
-      var today0 = E.by(S.tka, r.id + '@' + (r.per === 'w' ? cIso(-((cDow(0) + 1) % 7)) : today())), po = tkWs(r.pool).length;
-      return X({ icon: 'i-sync', icTone: r.off ? 'mute' : 'info', title: r.title, sub: tkFreq(r) + ' · ' + (r.n || 1) + ' من ' + po + (today0 && !r.off ? ' · ' + tkNames(today0) : ''), tag: r.off ? 'متوقفة' : '', tagTone: 'mute', chev: true, go: function () { openSh({ t: 'tkRuleView', id: r.id }); } });
+    bl.push(B('rows', { title: 'المتكررة', items: S.tkr.map(function (r) {
+      var today0 = E.by(S.tka, r.id + '@' + (r.per === 'w' ? cIso(-((cDow(0) + 1) % 7)) : today()));
+      return X({ icon: 'i-sync', icTone: r.off ? 'mute' : 'info', title: r.title, sub: tkRuleSub(r) + (today0 && !r.off ? ' · ' + tkNames(today0) : ''), tag: r.off ? 'متوقفة' : '', tagTone: 'mute', chev: true, go: function () { openSh({ t: 'tkRuleView', id: r.id }); } });
     }), empty: S.tkr.length || L.today.length || L.late.length || L.next.length || L.any.length ? '' : '' }));
     bl.push(B('rows', { items: [X({ icon: 'i-users', icTone: 'info', title: 'العدالة', sub: nw ? 'آخر ' + TK_WIN + ' يومًا' : '', hub: true, chev: true, go: function () { openSh({ t: 'tkFair' }); } })].concat(L.done.length ? [X({ icon: 'i-check', icTone: 'mute', title: 'المنجزة (' + L.done.length + ')', chev: true, go: function () { openSh({ t: 'tkArc' }); } })] : []) }));
   }
   return bl;
 }
 /* ---------- حفظ مهمة مفردة ---------- */
+/* fSeg بعنوان: العنوان يُطوى لارتفاع صفر في الأصل (flex:0 في عمود) فيختفي؛ هنا يبقى ظاهرًا فوق الشريط */
+function tkSeg(k, label, opts) { var f = fSeg(k, label, opts); f.lf = 'none'; return f; }
+function tkWhen() { return fv('dsel') === 'a' ? 'a' : 'd'; }
 function tkDate() { var d = fv('dsel'); return d === 'other' ? fv('date') : cIso(+d || 0); }
 function tkPicked() { return fv('wp').split(',').filter(Boolean); }
-function tkEditOk() {
+function tkEditOk(rep) {
   if (fv('title').trim().length < 2) return false;
-  if (fv('when') === 'd' && !/^\d{4}-\d\d-\d\d$/.test(tkDate())) return false;
-  var m = fv('who'); if (m === 'one') return !!fv('w1'); if (m === 'grp' || m === 'each') return tkPicked().length > 0; return true;
+  if (!rep && tkWhen() === 'd' && !/^\d{4}-\d\d-\d\d$/.test(tkDate())) return false;
+  return fv('who') !== 'pick' || tkPicked().length > 0;
 }
 function tkSave(id) {
-  tkS(); var m = fv('who'), n = Math.max(1, +fv('n') || 1), ids;
-  if (m === 'one') ids = [fv('w1')]; else if (m === 'each') ids = tkPicked(); else ids = [];
-  var cnt = m === 'one' || m === 'each' ? ids.length : n, old = id ? E.by(S.tk, id) : null, slots = [];
+  tkS(); var pk = fv('who') === 'pick', m = !pk ? 'any' : fv('need') === 'all' ? 'each' : 'grp', n = Math.max(1, +(pk ? fv('need') : fv('n')) || 1), ids = m === 'each' ? tkPicked() : [];
+  var cnt = m === 'each' ? ids.length : n, old = id ? E.by(S.tk, id) : null, slots = [];
   for (var i = 0; i < cnt; i++) slots.push({ w: ids[i] || '', st: '' });
   if (old) { var dn = old.slots.filter(function (s) { return s.st === 'done'; }); slots.forEach(function (s) { var j = -1; dn.forEach(function (d, k) { if (j < 0 && ((s.w && (d.w === s.w)) || (!s.w))) j = k; }); if (j >= 0) { var d = dn.splice(j, 1)[0]; s.st = 'done'; s.by = d.by; s.on = d.on; if (!s.w && d.w) s.w = ''; } }); }
-  var rec = { id: old ? old.id : newId('t', S.tk), title: fv('title').trim(), when: fv('when'), date: fv('when') === 'd' ? tkDate() : '', mode: m, pool: m === 'grp' ? tkPicked() : [], wt: +fv('wt') || 1, note: fv('note').trim(), slots: slots, ts: old ? old.ts : Date.now() };
+  var rec = { id: old ? old.id : newId('t', S.tk), title: fv('title').trim(), when: tkWhen(), date: tkWhen() === 'd' ? tkDate() : '', mode: m, pool: m === 'grp' ? tkPicked() : [], wt: +fv('wt') || 1, note: fv('note').trim(), slots: slots, ts: old ? old.ts : Date.now() };
   if (old) Object.assign(old, rec); else S.tk.push(rec);
   audit((old ? 'تعديل مهمة: ' : 'مهمة جديدة: ') + rec.title); save(); shDone(); say(old ? 'حُفظ التعديل' : 'أُضيفت المهمة');
 }
 function tkRuleSave(id) {
-  tkS(); var old = id ? E.by(S.tkr, id) : null, pool = fv('pool') === 'all' ? 'all' : tkPicked(), td = today();
+  tkS(); var old = id ? E.by(S.tkr, id) : null, pool = fv('who') === 'pick' ? tkPicked() : 'all', td = today();
   var r = { id: old ? old.id : newId('r', S.tkr), title: fv('title').trim(), per: fv('per'), dow: +fv('dow') || 0, pool: pool, n: Math.max(1, +fv('n') || 1), wt: +fv('wt') || 1, off: old ? !!old.off : false, ts: old ? old.ts : Date.now() };
   if (old) Object.assign(old, r); else S.tkr.push(r);
   /* التعديل يُعيد توليد المقبل الذي لم يُمسّ فقط: ما مضى وما سُجّل فيه يبقى */
   S.tka = S.tka.filter(function (o) { return !(o.r === r.id && o.date > td && o.slots.every(function (s) { return !s.st; })); });
   S.tka.forEach(function (o) { if (o.r === r.id) { o.title = r.title; o.wt = r.wt; } });
-  audit((old ? 'تعديل دورية: ' : 'دورية جديدة: ') + r.title); save(); tkGen(); shDone(); say(old ? 'حُفظ التعديل' : 'أُضيفت الدورية');
+  audit((old ? 'تعديل مهمة متكررة: ' : 'مهمة متكررة جديدة: ') + r.title); save(); tkGen(); shDone(); say(old ? 'حُفظ التعديل' : 'أُضيفت المهمة');
 }
 function tkRuleToggle(id) {
   var r = E.by(S.tkr, id); if (!r) return; r.off = !r.off; var td = today();
   if (r.off) S.tka = S.tka.filter(function (o) { return !(o.r === r.id && o.date > td && o.slots.every(function (s) { return !s.st; })); });
-  save(); tkGen(); shDone(); say(r.off ? 'أُوقفت الدورية' : 'عادت الدورية');
+  save(); tkGen(); shDone(); say(r.off ? 'أُوقفت المهمة' : 'عادت المهمة');
 }
 function tkArch(o) { o.arch = true; save(); shut(); say('حُذفت المهمة', function () { o.arch = false; save(); render(); }); }
 function tkCan(o) { var sg = o.slots.filter(function (s) { return tkWho(s); }); return sg.length ? sg.map(function (s) { return tkWho(s); }) : []; }
@@ -2296,28 +2298,29 @@ function tkWorkRows(key, multi) {
 function tkSheet(sh) {
   var R = null;
   switch (sh.t) {
-    case 'tkEdit': {
-      var old = sh.id ? E.by(S.tk, sh.id) : null, fl = [], ac = [], m = fv('who'), ws = activeW().map(function (w) { return [w.id, w.name]; });
-      fl.push(fText('title', 'المهمة', 'مثال: تنظيف المخزن'));
-      fl.push(fChips('when', 'متى', [['d', 'بتاريخ'], ['a', 'في أي وقت']]));
-      if (fv('when') === 'd') { fl.push(fDD('dsel', 'اليوم', [['0', 'اليوم'], ['1', 'غدًا'], ['other', 'تاريخ آخر…']])); if (fv('dsel') === 'other') { if (!fv('date')) A.form.date = cIso(2); fl.push(fDate('date', 'التاريخ', '', '')); } }
-      fl.push(fDD('who', 'من', [['any', 'أي عامل'], ['one', 'عامل بعينه'], ['grp', 'أي واحد من مجموعة'], ['each', 'كل المختارين']]));
-      if (m === 'one') fl.push(fDD('w1', 'العامل', ws));
-      if (m === 'any' || m === 'grp') fl.push(fChips('n', 'العدد', [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]));
-      if (m === 'grp' || m === 'each') ac.push(X({ title: 'العمال' + (tkPicked().length ? ' · ' + tkPicked().length : ''), icon: 'i-users', go: function () { openSh({ t: 'tkPick', k: 'wp' }, { wp: fv('wp') }); } }));
-      fl.push(fChips('wt', 'الثقل', [['1', 'عادية'], ['2', 'ثقيلة']])); fl.push(fText('note', 'ملاحظة', 'اختياري'));
-      R = { title: old ? 'تعديل مهمة' : 'مهمة جديدة', fields: fl, acts: ac.length ? ac : undefined, ft: { label: old ? 'حفظ التعديل' : 'إضافة', ok: tkEditOk(), go: function () { tkSave(old ? old.id : ''); } } };
-      break;
-    }
+    case 'tkEdit':
     case 'tkRule': {
-      var ro = sh.id ? E.by(S.tkr, sh.id) : null, rf = [], ra = [], dw = []; for (var di = 0; di < 7; di++) dw.push([String(di), CAL_DN[di]]);
-      rf.push(fText('title', 'الاسم', 'مثال: الجلي'));
-      rf.push(fChips('per', 'التكرار', [['d', 'يوميًا'], ['dow', 'يوم محدد'], ['w', 'أسبوعيًا']]));
-      if (fv('per') === 'dow') rf.push(fDD('dow', 'اليوم', dw));
-      rf.push(fChips('pool', 'من', [['all', 'كل العمال'], ['pick', 'مجموعة']]));
-      if (fv('pool') === 'pick') ra.push(X({ title: 'العمال' + (tkPicked().length ? ' · ' + tkPicked().length : ''), icon: 'i-users', go: function () { openSh({ t: 'tkPick', k: 'wp' }, { wp: fv('wp') }); } }));
-      rf.push(fChips('n', 'العدد في الدور', [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']])); rf.push(fChips('wt', 'الثقل', [['1', 'عادية'], ['2', 'ثقيلة']]));
-      R = { title: ro ? 'تعديل دورية' : 'دورية جديدة', fields: rf, acts: ra.length ? ra : undefined, ft: { label: ro ? 'حفظ التعديل' : 'إضافة', ok: fv('title').trim().length > 1 && (fv('pool') === 'all' || tkPicked().length > 0), go: function () { tkRuleSave(ro ? ro.id : ''); } }, ft2: ro ? { label: ro.off ? 'تشغيل' : 'إيقاف', go: function () { tkRuleToggle(ro.id); } } : null };
+      var old = sh.t === 'tkEdit' && sh.id ? E.by(S.tk, sh.id) : null, ro = sh.t === 'tkRule' && sh.id ? E.by(S.tkr, sh.id) : null, fixed = !!(old || ro), rep = ro ? 1 : old ? 0 : (fv('rep') === '1' ? 1 : 0), fl = [], dw = [];
+      for (var di = 0; di < 7; di++) dw.push([String(di), CAL_DN[di]]);
+      fl.push(fText('title', 'المهمة', 'مثال: الجلي'));
+      if (!fixed) fl.push(tkSeg('rep', 'التكرار', [['0', 'مرة واحدة'], ['1', 'تتكرر']]));
+      if (!rep) {
+        fl.push(tkSeg('dsel', 'متى', [['0', 'اليوم'], ['1', 'غدًا'], ['other', 'تاريخ'], ['a', 'أي وقت']]));
+        if (fv('dsel') === 'other') { if (!fv('date')) A.form.date = cIso(2); fl.push(fDate('date', 'التاريخ', '', '')); }
+      } else {
+        fl.push(tkSeg('per', 'كل متى', [['d', 'كل يوم'], ['dow', 'يوم محدد'], ['w', 'كل أسبوع']]));
+        if (fv('per') === 'dow') fl.push(fChips('dow', 'اليوم', dw, undefined, true));
+      }
+      fl.push(tkSeg('who', 'من', [['any', rep ? 'كل العمال' : 'أي عامل'], ['pick', 'عمال محددون']]));
+      var ac = [], nFix = fl.length;
+      if (fv('who') === 'pick') ac.push(X({ title: 'اختيار العمال' + (tkPicked().length ? ' · ' + tkPicked().length : ''), icon: 'i-users', go: function () { openSh({ t: 'tkPick', k: 'wp' }, { wp: fv('wp') }); } }));
+      if (fv('who') === 'pick' && !rep) fl.push(tkSeg('need', 'المطلوب', [['all', 'كلهم'], ['1', '1 منهم'], ['2', '2 منهم'], ['3', '3 منهم']]));
+      else if (fv('who') === 'pick' && rep) fl.push(tkSeg('n', 'في كل دور', [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]));
+      else fl.push(tkSeg('n', rep ? 'في كل دور' : 'عدد العمال', [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]));
+      fl.push(tkSeg('wt', 'الثقل', [['1', 'عادية'], ['2', 'ثقيلة']]));
+      if (!rep) fl.push(fText('note', 'ملاحظة', 'اختياري'));
+      fl.forEach(function (f, i) { f.ord = i < nFix ? '-1' : '1'; });
+      R = { title: (old || ro) ? 'تعديل مهمة' : 'مهمة جديدة', fields: fl, acts: ac.length ? ac : undefined, actsOrd: '0', ft: { label: (old || ro) ? 'حفظ التعديل' : 'إضافة', ok: tkEditOk(rep), go: function () { if (rep) tkRuleSave(ro ? ro.id : ''); else tkSave(old ? old.id : ''); } }, ft2: ro ? { label: ro.off ? 'تشغيل' : 'إيقاف', go: function () { tkRuleToggle(ro.id); } } : null };
       break;
     }
     case 'tkPick': {
@@ -2335,7 +2338,7 @@ function tkSheet(sh) {
           go: function () { if (w || s.st === 'done') { tkMark(o, i, w); } else openSh({ t: 'tkWho', oid: o.id, i: i, mode: 'by' }); },
           lp: function () { var q = []; if (s.st !== 'done') { q.push(['أنجزها غيره', 'i-userPlus', function () { shBack1(); openSh({ t: 'tkWho', oid: o.id, i: i, mode: 'by' }); }]); q.push(['تبديل العامل', 'i-sync', function () { shBack1(); openSh({ t: 'tkWho', oid: o.id, i: i, mode: 'swap' }); }]); if (o.r) q.push(['لم تُنفَّذ', 'i-x', function () { s.st = 'missed'; save(); shBack1(); }]); } else q.push(['إلغاء التسجيل', 'i-x', function () { tkMark(o, i); shBack1(); }]); if (s.st === 'missed') q = [['إعادة', 'i-sync', function () { s.st = ''; save(); shBack1(); }]]; qa(tkName(w) || 'الخانة', '', q); } });
       });
-      if (!o.r) oa.push(X({ title: 'تعديل', icon: 'i-pencil', go: function () { var ids = o.slots.map(function (s) { return s.w; }).filter(Boolean); openSh({ t: 'tkEdit', id: o.id }, { title: o.title, when: o.when || (o.date ? 'd' : 'a'), dsel: o.date === td ? '0' : o.date === cIso(1) ? '1' : 'other', date: o.date, who: o.mode || 'any', w1: ids[0] || '', wp: (o.mode === 'grp' ? (o.pool || []) : ids).join(','), n: String(o.slots.length), wt: String(o.wt || 1), note: o.note || '' }); } }), X({ title: 'حذف', icon: 'i-x', go: function () { tkArch(o); } }));
+      if (!o.r) oa.push(X({ title: 'تعديل', icon: 'i-pencil', go: function () { var ids = o.slots.map(function (s) { return s.w; }).filter(Boolean); openSh({ t: 'tkEdit', id: o.id }, { rep: '0', title: o.title, dsel: !o.date ? 'a' : o.date === td ? '0' : o.date === cIso(1) ? '1' : 'other', date: o.date, who: (o.mode || 'any') === 'any' ? 'any' : 'pick', need: o.mode === 'grp' ? String(o.slots.length) : 'all', wp: (o.mode === 'grp' ? (o.pool || []) : ids).join(','), n: String(o.slots.length), per: 'd', dow: '6', wt: String(o.wt || 1), note: o.note || ''}); } }), X({ title: 'حذف', icon: 'i-x', go: function () { tkArch(o); } }));
       var ids2 = tkCan(o); if (ids2.length) oa.push(X({ title: 'رسالة', icon: 'i-chat', go: function () { smsConfirm('worker', ids2, 'السلام عليكم {الاسم}، عليك: ' + o.title); } }));
       R = { title: o.title, sub: (o.r ? tkFreq(E.by(S.tkr, o.r) || { per: 'd' }) + ' · ' : '') + (o.date ? dlabel(o.date) : 'في أي وقت') + (o.note ? ' · ' + o.note : ''), rows: rows, acts: oa.length ? oa : undefined };
       break;
@@ -2351,9 +2354,9 @@ function tkSheet(sh) {
       break;
     }
     case 'tkRuleView': {
-      var r = E.by(S.tkr, sh.id); if (!r) { R = { title: 'دورية', rows: [] }; break; }
+      var r = E.by(S.tkr, sh.id); if (!r) { R = { title: 'مهمة', rows: [] }; break; }
       tkGen(); var ro2 = S.tka.filter(function (x) { return x.r === r.id && tkEnd(x) >= today() && x.date <= cIso(7); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
-      R = { title: r.title, sub: tkFreq(r) + ' · ' + (r.n || 1) + ' من ' + tkWs(r.pool).length, acts: [X({ title: 'تعديل', icon: 'i-pencil', go: function () { openSh({ t: 'tkRule', id: r.id }, { title: r.title, per: r.per, dow: String(r.dow || 0), pool: r.pool === 'all' ? 'all' : 'pick', wp: r.pool === 'all' ? '' : (r.pool || []).join(','), n: String(r.n || 1), wt: String(r.wt || 1) }); } })],
+      R = { title: r.title, sub: tkRuleSub(r), acts: [X({ title: 'تعديل', icon: 'i-pencil', go: function () { openSh({ t: 'tkRule', id: r.id }, { rep: '1', title: r.title, per: r.per, dow: String(r.dow || 0), who: r.pool === 'all' ? 'any' : 'pick', need: 'all', wp: r.pool === 'all' ? '' : (r.pool || []).join(','), n: String(r.n || 1), wt: String(r.wt || 1), dsel: '0', date: '', note: '' }); } })],
         rows: ro2.map(function (x) { return X({ title: x.per === 'w' ? 'هذا الأسبوع' : dlabel(x.date), sub: tkNames(x), sel: tkDone(x), chev: true, go: function () { openSh({ t: 'tkOcc', id: x.id }); } }); }) };
       break;
     }
