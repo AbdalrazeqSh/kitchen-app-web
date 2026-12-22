@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.364';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.365';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3271,6 +3271,7 @@ function orderSheet(sh) {
       break;
     }
     case 'ocrimg': R = ocrImgSheet(); break;
+    case 'ocrraw': R = ocrRawSheet(); break;
     case 'ocrprog': R = ocrProgSheet(); break;
     case 'ocrkg': R = ocrKgSheet(sh); break;
     case 'dline': {
@@ -3409,7 +3410,7 @@ function voidSupply(d) {
    تُقرأ الصورة على الهاتف نفسه (tesseract.js، بلا إرسال الصورة لأي طرف خارجي): الكود والعبوات والوزن الكلي لكل سطر،
    فتُبنى «مسودة توريد» عادية تمر بشاشة المراجعة (لا يتغير المخزن قبل الاعتماد).
    الأداة (≈11MB) تُحمَّل من مستودع التحديث عند أول استعمال فقط وتُخزَّن. الأكواد تُربط بالصنف مرة واحدة عند اعتماد المسودة. */
-var OCR_IMG = null;
+var OCR_IMG = null, OCR_RAW = '';
 function ocrBase() { return window.OCR_BASE || (UPD_URL + 'ocr/'); }
 function ocrLib() {
   return new Promise(function (ok, no) {
@@ -3495,12 +3496,24 @@ function ocrRows(text, byName) {
     /* جدول عربي بوحدة «عبوة» لا «pack» (أعمدته: الوزن الكلي، وزن الوحدة، الكمية، الصنف، الوحدة، #): أول ثلاثة أرقام في السطر؛ الوزن الكلي = الكمية × وزن الوحدة يصحّح رقمًا مقروءًا خطأ (342 قُرئ 312)؛ وسطر «مجموع الطلب» يحمل إجمالي الوزن بخانة عشرية واحدة (المالك 2026-12-21: «مش راضي يقراها») */
     if (byName && !/pack/i.test(ln)) {
       var cl = ln.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[٠-٩]/g, ' ');
-      if (/مجموع/.test(cl)) { var tn = /^\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/.exec(cl); if (tn) total = parseFloat(tn[1].replace(/,/g, '')); return; }
+      if (/مجموع/.test(cl)) { var tn = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/.exec(cl); if (tn) total = parseFloat(tn[1].replace(/,/g, '')); return; }
       var ar = /^\s*(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)(?=\s)/.exec(cl);
       if (ar && /عبو[ةه]/.test(cl)) {
         var n3 = [ar[1], ar[2], ar[3]].map(function (x) { return parseFloat(x.replace(/,/g, '')); }), q3 = n3[2], u3 = n3[1], t3 = n3[0];
         if (q3 > 0 && u3 > 0) { if (Math.abs(q3 * u3 - t3) > 0.011) t3 = r2(q3 * u3); rows.push({ code: '', codeOk: false, name: ocrNameOf(cl.slice(ar[0].length).replace(/\([^)\n]*\)?/g, ' ')), packs: q3, w: t3 }); }
         return;
+      }
+      /* القراءة قد تبدّل ترتيب الأعمدة أو تشوّه كلمة «عبوة»: أي ثلاثة أرقام متتالية أحدها حاصل ضرب الآخرين (الكمية × وزن الوحدة = الوزن الكلي) واسم عربي في السطر */
+      var tk = cl.replace(/\([^)\n]*\)?/g, ' ').match(/\d[\d,]*(?:\.\d+)?/g), nm0 = ocrNameOf(cl.replace(/\([^)\n]*\)?/g, ' '));
+      if (tk && tk.length >= 3 && nm0) {
+        var tv = tk.map(function (x) { return parseFloat(x.replace(/,/g, '')); }), hit = null;
+        for (var ti = 0; ti + 2 < tv.length && ti < 4 && !hit; ti++) {
+          var A1 = tv[ti], B1 = tv[ti + 1], C1 = tv[ti + 2];
+          if (A1 > 0 && B1 > 0 && C1 > 0 && Math.abs(B1 * C1 - A1) <= 0.011) hit = { q: C1, w: A1 };
+          else if (A1 > 0 && B1 > 0 && C1 > 0 && Math.abs(A1 * B1 - C1) <= 0.011) hit = { q: A1, w: C1 };
+        }
+        if (!hit && tv[0] > 0 && tv[1] > 0 && tv[2] > 0 && Math.abs(tv[1] * tv[2] - tv[0]) / tv[0] < 0.2) hit = { q: tv[2], w: r2(tv[1] * tv[2]) }; /* رقم الوزن الكلي مقروء خطأ (312 بدل 342): يُصحَّح بالضرب */
+        if (hit) { rows.push({ code: '', codeOk: false, name: nm0, packs: hit.q, w: hit.w }); return; }
       }
     }
     if (byName) {
@@ -3561,7 +3574,7 @@ function ocrRun(file) {
   return ocrRace(chain, dead).then(function (text) {
     var pr = ocrRows(text.text, text.names);
     ocrEnd(); OCR_KILL = null;
-    if (!pr.rows.length) { say('لم أجد أسطر طلبية في الصورة: صوّر الجدول كاملًا ومستقيمًا'); return null; }
+    if (!pr.rows.length) { OCR_RAW = String(text.text || ''); say('لم أجد أسطر طلبية في الصورة'); openSh({ t: 'ocrraw' }, {}); return null; }
     return ocrDraft(pr, ctx);
   }).catch(function (e) {
     var m = String((e && e.message) || e); ocrEnd(); OCR_KILL = null;
@@ -3609,6 +3622,7 @@ function ocrNote(d) {
   return o.ok ? { tone: 'info', icon: 'i-check', text: 'مجموع الأوزان المقروءة ' + fmt(o.sum) + ' كغ يطابق إجمالي الطلبية في الصورة (' + pl(o.n, 'سطر واحد', 'سطران', 'أسطر') + '). ما زال عليك تأكيد الأصناف.' }
     : { tone: 'warn', icon: 'i-alert', text: 'مجموع الأوزان المقروءة ' + fmt(o.sum) + ' كغ لا يطابق إجمالي الصورة ' + fmt(o.total) + ' كغ: سطر ناقص أو رقم مقروء خطأ. قارن الأسطر بالصورة قبل الاعتماد.' };
 }
+function ocrRawSheet() { return { title: 'ما قرأته من الصورة', note: { text: (OCR_RAW.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 1800)) || 'لم تُقرأ أي كلمة: الصورة غير واضحة أو مائلة', tone: 'info' } }; }
 function ocrImgSheet() { return OCR_IMG && OCR_IMG.url ? { title: 'صورة الطلبية', sub: 'للمقارنة بالأسطر', fields: [fPhotoView(OCR_IMG.url)] } : { title: 'صورة الطلبية', sub: 'لم تعد الصورة محفوظة بعد إغلاق التطبيق', note: { text: 'تُحفظ الصورة للمقارنة أثناء هذه الجلسة فقط.', tone: 'info' } }; }
 
 /* ===== 02o3-sale.js ===== */
