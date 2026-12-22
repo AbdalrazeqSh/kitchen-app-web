@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.365';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.366';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3196,6 +3196,7 @@ function pgDraft() {
   var need = dNeeds(d), val = dValue(d), L = led(d.led), free = E.isFree(L);
   bl.push(B('note', { tone: 'info', icon: 'i-doc', text: 'مسودة توريد من ' + (d.src || 'نص') + ': لم يتغير المخزن بعد. راجع كل سطر، ثم اعتمد ليُسجَّل استلامًا عاديًا كأنك أدخلته بيدك.' }));
   var on = ocrNote(d); if (on) bl.push(B('note', on));
+  if (d.ocr && d.ocr.raw) bl.push(B('rows', { items: [X({ icon: 'i-doc', icTone: 'mute', title: 'ما قرأته من الصورة', sub: 'النص الخام للقراءة', chev: true, go: function () { OCR_RAW = d.ocr.raw; openSh({ t: 'ocrraw' }, {}); } })] }));
   if (d.ocr && OCR_IMG && OCR_IMG.did === d.id) bl.push(B('rows', { items: [X({ icon: 'i-image', icTone: 'info', title: 'عرض صورة الطلبية', sub: 'للمقارنة بالأسطر', chev: true, go: function () { openSh({ t: 'ocrimg' }, {}); } })] }));
   bl.push(B('kpi', { items: [
     X({ label: 'الأسطر', value: d.lines.length, sub: 'في المسودة' }),
@@ -3496,7 +3497,7 @@ function ocrRows(text, byName) {
     /* جدول عربي بوحدة «عبوة» لا «pack» (أعمدته: الوزن الكلي، وزن الوحدة، الكمية، الصنف، الوحدة، #): أول ثلاثة أرقام في السطر؛ الوزن الكلي = الكمية × وزن الوحدة يصحّح رقمًا مقروءًا خطأ (342 قُرئ 312)؛ وسطر «مجموع الطلب» يحمل إجمالي الوزن بخانة عشرية واحدة (المالك 2026-12-21: «مش راضي يقراها») */
     if (byName && !/pack/i.test(ln)) {
       var cl = ln.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[٠-٩]/g, ' ');
-      if (/مجموع/.test(cl)) { var tn = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/.exec(cl); if (tn) total = parseFloat(tn[1].replace(/,/g, '')); return; }
+      if (/مجموع/.test(cl)) { var tns = (cl.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g) || []).map(function (x) { return parseFloat(x.replace(/,/g, '')); }); if (tns.length) total = Math.max.apply(null, tns); /* الوزن الكلي أكبر من عدد العبوات (2,403 عبوة مقابل 6,012.2 كغ) */ return; }
       var ar = /^\s*(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)(?=\s)/.exec(cl);
       if (ar && /عبو[ةه]/.test(cl)) {
         var n3 = [ar[1], ar[2], ar[3]].map(function (x) { return parseFloat(x.replace(/,/g, '')); }), q3 = n3[2], u3 = n3[1], t3 = n3[0];
@@ -3555,7 +3556,7 @@ function ocrDraft(pr, ctx) {
     return l;
   });
   var lid = ctx.led || fv('led') || 'kitchen', d = { id: newId('d', S.drafts || []), date: ctx.date || rcvDate() || today(), led: lid, src: pr.rq ? (pr.wck ? 'WCK ' : '') + pr.rq : 'صورة', created: today(), lines: lines,
-    ocr: { total: pr.total, sum: sum, n: lines.length, ok: pr.total != null && Math.abs(sum - pr.total) < 0.005 } };
+    ocr: { total: pr.total, sum: sum, n: lines.length, ok: pr.total != null && Math.abs(sum - pr.total) < 0.005, raw: String(pr.raw || '').slice(0, 5000) } };
   S.drafts = S.drafts || []; S.drafts.push(d); audit('مسودة توريد من صورة: ' + pl(lines.length, 'سطر واحد', 'سطران', 'أسطر'));
   if (OCR_IMG) OCR_IMG.did = d.id;
   save(); A.did = d.id; open('order', { did: d.id }); say('قُرئ ' + pl(lines.length, 'سطر واحد', 'سطران', 'أسطر') + ': راجع الأصناف');
@@ -3572,7 +3573,7 @@ function ocrRun(file) {
     return pass('eng').then(function (t1) { return ocrRows(t1).rows.some(function (r) { return r.codeOk; }) ? { text: t1, names: false } : pass(['ara', 'eng']).then(function (t2) { return { text: t2, names: true }; }); });
   });
   return ocrRace(chain, dead).then(function (text) {
-    var pr = ocrRows(text.text, text.names);
+    var pr = ocrRows(text.text, text.names); pr.raw = text.text;
     ocrEnd(); OCR_KILL = null;
     if (!pr.rows.length) { OCR_RAW = String(text.text || ''); say('لم أجد أسطر طلبية في الصورة'); openSh({ t: 'ocrraw' }, {}); return null; }
     return ocrDraft(pr, ctx);
