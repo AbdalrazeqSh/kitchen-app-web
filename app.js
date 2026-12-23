@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.372';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.373';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1126,11 +1126,11 @@ function quickStartPlan(p) {
 
 /* ---------- نسخة الشيف (بلا أسعار): مستند واحد لكل الحالات (مخططة، قيد الإعداد، مسجّلة) نصًّا وصورة، بخيارات الأقسام والطبخات ---------- */
 function chefRow(it, qty, pots, fixed, rm, rq) {
-  var pk = packFull(it, qty), neg = rm < -0.0001, rd = rq != null && Math.abs(rq - qty) > 0.0001; /* توصية الوصفة (للقدر والإجمالي) تظهر للشيف في عمود «الوصفة» حين تخالف المطلوب */
-  return { rtot: rd ? qtyU(rq, it.unit) : '', rper: rd && pots > 1 && !fixed ? perTxt(rq, pots, it.unit) : '', id: it.id, q: qty, rmv: rm, name: it.name, tot: qtyU(qty, it.unit), pack: pk, per: pots > 1 && !fixed ? perTxt(qty, pots, it.unit) : '', rem: (neg ? '−' : '') + qtyU(Math.abs(rm), it.unit), neg: neg, rpack: packFull(it, Math.abs(rm)) };
+  var pk = packFull(it, qty), neg = rm < -0.0001, hr = rq != null, rd = hr && Math.abs(rq - qty) > 0.0001; /* عمود «الوصفة» هو الأساس: يحمل قيمة الوصفة دائمًا، و«المعدَّل» لا يمتلئ إلا حيث غيّر المالك */
+  return { ch: rd, rtot: hr ? qtyU(rq, it.unit) : '', rper: hr && pots > 1 && !fixed ? perTxt(rq, pots, it.unit) : '', id: it.id, q: qty, rmv: rm, name: it.name, tot: qtyU(qty, it.unit), pack: pk, per: pots > 1 && !fixed ? perTxt(qty, pots, it.unit) : '', rem: (neg ? '−' : '') + qtyU(Math.abs(rm), it.unit), neg: neg, rpack: packFull(it, Math.abs(rm)) };
 }
-/* عمود «الوصفة» يظهر فقط إن خالف سطر واحد على الأقل مطلوبه الوصفة؛ وإلا تبقى الأعمدة مفردة (للقدر، الإجمالي) */
-function chefRcol(bk) { return !bk.noRem && !bk.noPer && bk.rows.some(function (w) { return !!w.rtot; }); }
+/* عمودا «الوصفة | المعدَّل» يظهران فقط إن عُدّل سطر واحد على الأقل عن الوصفة؛ وإلا تبقى الأعمدة مفردة (للقدر، الإجمالي) */
+function chefRcol(bk) { return !bk.noRem && !bk.noPer && bk.rows.some(function (w) { return !!w.ch; }); }
 function chefSpecPlan(p) {
   var r = rec(p.recipeId), sc = E.scaleRecipe(r, p.pots, p), af = planAfter(p), bs = {}; E.scaleRecipe(r, p.pots).forEach(function (z) { bs[z.item] = z.qty; });
   return { name: r.name, date: p.date, pots: p.pots, r: r, rows: spiceLast(sc).map(function (l) { return chefRow(item(l.item), l.qty, p.pots, l.fixed, af[l.item] != null ? af[l.item] : 0, bs[l.item]); }),
@@ -1182,7 +1182,7 @@ function chefText(sp0) {
     L.push('');
     if (bk.t === 'mats') {
       L.push((bk.title || 'المكوّنات') + ':');
-      bk.rows.forEach(function (w) { if (bk.noRem) { L.push('• ' + w.name + ': ' + w.tot + (w.note ? ' — ' + w.note : '') + ''); return; } L.push('• ' + w.name + ': ' + (w.per ? 'للقدر ' + w.per + (w.rper ? ' (الوصفة ' + w.rper + ')' : '') + ' — ' : '') + 'الإجمالي ' + w.tot + (w.pack ? ' (' + w.pack + ')' : '') + (w.rtot ? ' (الوصفة ' + w.rtot + ')' : '') + ' — المتبقي ' + w.rem + (w.rpack ? ' (' + w.rpack + ')' : '')); });
+      bk.rows.forEach(function (w) { if (bk.noRem) { L.push('• ' + w.name + ': ' + w.tot + (w.note ? ' — ' + w.note : '') + ''); return; } L.push('• ' + w.name + ': ' + (w.per ? 'للقدر ' + w.per + (w.ch && w.rper ? ' (الوصفة ' + w.rper + ')' : '') + ' — ' : '') + 'الإجمالي ' + w.tot + (w.pack ? ' (' + w.pack + ')' : '') + (w.ch && w.rtot ? ' (الوصفة ' + w.rtot + ')' : '') + ' — المتبقي ' + w.rem + (w.rpack ? ' (' + w.rpack + ')' : '')); });
     } else if (bk.t === 'dist') {
       L.push(bk.title + ':'); bk.rows.forEach(function (d) { L.push('• ' + d.name + ' ' + d.n + (d.types ? ' — ' + d.types : '')); }); L.push('الإجمالي ' + bk.total);
     } else L.push(bk.lines.join('\n\n'));
@@ -1216,7 +1216,7 @@ function chefCanvas(sp0) {
         var blocks = HP ? [['للقدر', Z.pr[0], Z.pq[1]], ['الإجمالي', Z.tr[0], Z.tq[1]]] : [['الإجمالي', Z.tr[0], Z.tq[1]]], rowsH = hh + bk.rows.length * RH - 4;
         blocks.forEach(function (g) { x.fillStyle = '#E6EDE7'; x.beginPath(); x.moveTo(g[1] + 14, top + 4); x.lineTo(g[2] - 14, top + 4); x.quadraticCurveTo(g[2], top + 4, g[2], top + 18); x.lineTo(g[2], top + 4 + rowsH); x.lineTo(g[1], top + 4 + rowsH); x.lineTo(g[1], top + 18); x.quadraticCurveTo(g[1], top + 4, g[1] + 14, top + 4); x.fill(); x.fillStyle = '#14563A'; x.font = '700 23px ' + F; x.textAlign = 'center'; x.fillText(g[0], (g[1] + g[2]) / 2, top + 34); });
         x.fillStyle = '#6A7A6E'; x.font = '500 19px ' + F; x.textAlign = 'center';
-        if (HP) { x.fillText('الوصفة', mid(Z.pr), top + 70); x.fillText('المطلوب', mid(Z.pq), top + 70); } x.fillText('الوصفة', mid(Z.tr), top + 70); x.fillText('المطلوب', mid(Z.tq), top + 70);
+        if (HP) { x.fillText('الوصفة', mid(Z.pr), top + 70); x.fillText('المعدَّل', mid(Z.pq), top + 70); } x.fillText('الوصفة', mid(Z.tr), top + 70); x.fillText('المعدَّل', mid(Z.tq), top + 70);
         x.fillStyle = '#5B6660'; x.font = '600 22px ' + F; x.textAlign = 'right'; x.fillText('الصنف', W - PAD, top + 70); x.textAlign = 'left'; x.fillText('المتبقي', PAD, top + 70);
       } else {
         yy = top + 40; x.fillStyle = '#5B6660'; x.font = '600 22px ' + F;
@@ -1230,9 +1230,11 @@ function chefCanvas(sp0) {
           var mm = rw.name.match(/^(.*?)\s*(\([^)]*\))$/), nm = mm ? mm[1] : rw.name, nw = HP ? 160 : 380;
           x.fillStyle = '#1B2421'; x.textAlign = 'right'; var zf = 28; x.font = '700 ' + zf + 'px ' + F; while (zf > 18 && x.measureText(nm).width > nw) { zf -= 1; x.font = '700 ' + zf + 'px ' + F; } x.fillText(nm, W - PAD, yy + (mm ? 30 : 38));
           if (mm) { x.fillStyle = '#5B6660'; x.font = '500 19px ' + F; x.fillText(mm[2], W - PAD, yy + 52); }
-          if (HP) { cell(rw.rper, Z.pr, yy + 38, 21, 500, '#8A948C'); cell(rw.per, Z.pq, yy + 38, 24, 600, '#1B2421', 124); }
-          cell(rw.rtot, Z.tr, yy + 38, 21, 500, '#8A948C'); cell(rw.tot, Z.tq, yy + (rw.pack ? 30 : 38), 24, 600, '#1B2421', 124); if (rw.pack) cell(rw.pack, Z.tq, yy + 52, 17, 500, '#5B6660', 124);
-          x.textAlign = 'left'; x.fillStyle = rw.neg ? '#B3261E' : '#14563A'; x.font = '700 25px ' + F; x.fillText(rw.rem, PAD, yy + (rw.rpack ? 30 : 38)); if (rw.rpack) { x.font = '500 19px ' + F; x.fillText(rw.rpack, PAD, yy + 52); } yy += RH; return;
+          var inR = !rw.ch && !!rw.rtot; /* غير معدَّل: قيمته في عمود الوصفة (الأساس) والمعدَّل فارغ */
+          if (HP) { if (inR) cell(rw.rper || rw.per, Z.pr, yy + 38, 24, 600, '#1B2421', 124); else { cell(rw.rper, Z.pr, yy + 38, 21, 500, '#8A948C'); cell(rw.per, Z.pq, yy + 38, 24, 700, '#14563A', 124); } }
+          if (inR) { cell(rw.rtot, Z.tr, yy + (rw.pack ? 30 : 38), 24, 600, '#1B2421', 124); if (rw.pack) cell(rw.pack, Z.tr, yy + 52, 17, 500, '#5B6660', 106); }
+          else { cell(rw.rtot, Z.tr, yy + 38, 21, 500, '#8A948C'); cell(rw.tot, Z.tq, yy + (rw.pack ? 30 : 38), 24, 700, '#14563A', 124); if (rw.pack) cell(rw.pack, Z.tq, yy + 52, 17, 500, '#5B6660', 124); }
+          x.textAlign = 'left'; x.fillStyle = rw.neg ? '#B3261E' : '#14563A'; x.font = '700 25px ' + F; x.fillText(rw.rem, PAD, yy + (rw.rpack ? 30 : 38)); if (rw.rpack) { var rz = 19; x.font = '500 ' + rz + 'px ' + F; while (rz > 12 && x.measureText(rw.rpack).width > Z.tr[0] - PAD - 8) { rz -= 1; x.font = '500 ' + rz + 'px ' + F; } x.fillText(rw.rpack, PAD, yy + 52); } yy += RH; return;
         }
         x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '700 28px ' + F; x.fillText(rw.name, W - PAD, yy + 38);
         if (bk.noRem) { x.textAlign = 'center'; x.font = '700 26px ' + F; x.fillText(rw.tot, W * 0.4, yy + 38); if (rw.note) { x.textAlign = 'left'; x.fillStyle = '#5B6660'; x.font = '500 21px ' + F; x.fillText(rw.note, PAD, yy + 38); } yy += RH; return; }
