@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.374';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.375';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -598,14 +598,15 @@ function fText0(k, label, ph, mode, hint) {
   if (ex != null) hint = '= ' + fmt(ex) + (hint ? ' · ' + hint : '');
   var op = function (c) { return function () { var v = String(fv(k)); if (!v || v === '-') return; fset(k, /[×÷+\-]$/.test(v) ? v.slice(0, -1) + c : v + c); }; },
     eq = function () { var v = String(fv(k)); if (hasOp(v) && !/[×÷+\-]$/.test(v)) fset(k, String(evalNum(v))); };
-  return { label: label, hint: hint || '', hasHint: !!hint, isText: calc || (mode || 'text') !== 'text', isGrow: !calc && (mode || 'text') === 'text', isChips: false, value: cur, ph: ph || '', mode: mode || 'text', itype: 'text', min: '', max: '', isArea: false,
+  return { label: label, hint: hint || '', hasHint: !!hint, isText: calc || (mode || 'text') !== 'text', isGrow: !calc && (mode || 'text') === 'text', isChips: false, value: cur, ph: ph || '', mode: mode || 'text', itype: 'text', min: '', max: '', isArea: false, dShow: false, dTxt: '', iop: '1',
     dir: calc ? 'ltr' : 'rtl', ta: calc ? 'right' : 'start', isCalc: calc, isEye: false, eyeGo: function () {}, eyeSlash: '', opAdd: op('+'), opSub: op('-'), opMul: op('×'), opDiv: op('÷'), opEq: eq, keep: function () {}, onKey: calc ? eq : noop,
     onInput: function (v) { fset(k, v); }, chips: [] };
 }
 /* حقل بسطر واحد: العنوان يمينًا والقيمة يسارًا */
 function inlineF(f) { f.fd = 'row'; f.ai = 'center'; f.gp = '12px'; f.lf = '1'; f.cw = '170px'; return f; }
 /* حقل تاريخ بمنتقي تقويم النظام (القيمة yyyy-mm-dd). lo/hi اختياريان: أدنى وأعلى تاريخ مسموح */
-function fDate(k, label, lo, hi, hint) { var dv = fv(k), f = fText(k, label, '', 'text', hint || (/^\d{4}-\d\d-\d\d$/.test(dv || '') ? dlong(dv) : '')); f.isGrow = false; f.isText = true; f.itype = 'date'; f.min = lo || ''; f.max = hi || ''; return inlineF(f); }
+/* حقل التاريخ: الظاهر نص عربي بحروفه («الأربعاء 23 ديسمبر 2026») بشكل حقل القائمة بعرض كامل، ومنتقي النظام شفاف فوقه يفتح بالضغط (المالك 2026-12-23: التاريخ الرقمي الأمريكي يخالف بقية الحقول) */
+function fDate(k, label, lo, hi, hint) { var dv = fv(k), ok = /^\d{4}-\d\d-\d\d$/.test(dv || ''), f = fText(k, label, '', 'text', hint || ''); f.isGrow = false; f.isText = true; f.itype = 'date'; f.min = lo || ''; f.max = hi || ''; f.dShow = true; f.dTxt = ok ? dlong(dv) : 'اختر التاريخ'; f.iop = '0'; f.ih = '48px'; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = 'none'; f.cw = '100%'; return f; }
 /* حقل نص متعدد الأسطر (للصق نص طويل): بنفس شكل حقل النص */
 function fArea(k, label, ph, hint) { var f = fText(k, label, ph, 'text', hint); f.isText = false; f.isGrow = false; f.isArea = true; return f; }
 function fTime(k, label, hint) { var f = fText(k, label, '', 'text', hint); f.isGrow = false; f.isText = true; f.itype = 'time'; return inlineF(f); }
@@ -617,10 +618,13 @@ function fDDN(k, nk, label, opts, newLabel, ph, hint) { var fl = [fDD(k, label, 
 function fPick(k, nk) { var v = fv(k); return v === '__new' ? (fv(nk) || '').trim() : v; }
 function fSelect(k, label, opts, sel, closedLabel) {
   var ok = k + '_o', open = fv(ok) === '1', cur = opts.filter(function (o) { return o[0] === sel; })[0] || opts[0], f = fChips(k, label, opts, undefined, true);
-  var tog = function () { A.form[ok] = open ? '' : '1'; render(); };
+  var tog = function () { A.form[ok] = open ? '' : '1'; A.form[k + '_q'] = ''; render(); };
   f.isChips = false; f.isDD = true; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = 'none'; f.ddOpen = open; f.ddToggle = tog;
   f.ddLabel = closedLabel || (sel === '' || sel == null ? 'اختر…' : cur[1]);
-  f.ddOpts = opts.map(function (o) { var on = sel !== '' && sel != null ? o[0] === cur[0] : o[0] === ''; return { label: o[1], bg: on ? '#EAF3EE' : '#fff', fg: on ? '#14563A' : '#1B2421', fw: on ? '500' : '400', ckd: on ? 'block' : 'none', go: function () { A.form[k] = o[0]; A.form[ok] = ''; render(); } }; });
+  /* قائمة طويلة (أكثر من 8): حقل بحث في أولها يصفّي الخيارات بالكتابة؛ وخيارات «+ جديد…» و«✎ تعديل…» تبقى ظاهرة دائمًا (المالك 2026-12-23: ورقة بحث للقوائم الطويلة) */
+  var qk = k + '_q', big = opts.length > 8, q = big ? String(fv(qk) || '').trim().toLowerCase() : '';
+  f.ddSearch = big && open; f.ddQ = String(fv(qk) || ''); f.ddQin = function (v) { A.form[qk] = v; render(); };
+  f.ddOpts = opts.filter(function (o) { return !q || /^[+✎]/.test(String(o[1])) || String(o[1]).toLowerCase().indexOf(q) >= 0; }).map(function (o) { var on = sel !== '' && sel != null ? o[0] === cur[0] : o[0] === ''; return { label: o[1], bg: on ? '#EAF3EE' : '#fff', fg: on ? '#14563A' : '#1B2421', fw: on ? '500' : '400', ckd: on ? 'block' : 'none', go: function () { A.form[k] = o[0]; A.form[ok] = ''; A.form[qk] = ''; render(); } }; });
   return f; /* قائمة منسدلة حقيقية تطفو فوق الصفحة ولا تدفع ما تحتها (المالك 2026-11-18) */
 }
 function fChips(k, label, opts, hint, raw) {
