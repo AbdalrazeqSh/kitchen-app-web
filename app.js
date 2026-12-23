@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.377';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.378';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -799,7 +799,7 @@ var WCAT = { pay: ['دفعة', 'mute'], adv: ['سلفة', 'mute'], bonus: ['إض
 function wPlusC(c) { return c === 'bonus'; } /* «إضافة» لحسابه (مكافأة، بدل مواصلات...): السبب يكتبه المالك في البيان */
 /* مخالفة بلا خصم = «تنبيه» بغمامة صفراء ولا شيء في عمود المبلغ */
 function wWarnOnly(e) { return wCat(e) === 'viol' && !e.amt; }
-function wLabel(e) { return (WCAT[wCat(e)] || [e.kind])[0]; }
+function wLabel(e) { if (e.ext && e.kind === 'pay') return 'راتب'; return (WCAT[wCat(e)] || [e.kind])[0]; }
 function wTone(e) { return (WCAT[wCat(e)] || [0, 'mute'])[1]; }
 function wlOn() { return (S.wl || []).filter(function (e) { return !e.void; }); } /* حركات العمال السارية: الملغاة تبقى في السجل ولا تُحتسب */
 function wViol(w) { return wlOn().filter(function (e) { return e.w === w.id && e.kind === 'viol'; }).sort(function (a, b) { return b.ts - a.ts; }); }
@@ -5368,7 +5368,7 @@ function wlOpenEdit(e, only) { openSh({ t: 'wlEdit', id: e.id }, wlForm(e, only)
 /* حركة عامل كسطر ملاصق ليومها: ملاحظة ثم غمامة بلون معناها ثم المبلغ، بنفس نسق صف الحضور */
 function wlEnt(e, w, last, hasHead) {
   var c = wCat(e), v = !!e.void, tone = wPlusC(c) || c === 'kbuy' ? 'info' : c === 'viol' || c === 'buy' || c === 'ded' ? 'bad' : c === 'rev' ? 'ok' : 'mute', neg = c === 'viol' || c === 'buy' || c === 'ded' || c === 'pay' || c === 'adv' || (c === 'adjw' && e.kind === 'deduct');
-  var o = { ent: true, entLast: last, title: e.note && e.note !== wLabel(e) ? e.note : '', tag: wWarnOnly(e) ? 'تنبيه' : wLabel(e), tagTone: v ? 'mute' : wWarnOnly(e) ? 'warn' : tone, end: e.amt ? sg(neg ? 'out' : 'in', money(e.amt)) : '', endTone: v || !e.amt ? undefined : tone === 'info' ? 'info' : tone === 'bad' ? 'bad' : tone === 'ok' ? 'ok' : undefined };
+  var o = { ent: true, entLast: last, title: e.note && e.note !== wLabel(e) ? e.note : '', tag: wWarnOnly(e) ? 'تنبيه' : wLabel(e) + (e.ext ? ' · خارجي' : ''), tagTone: v ? 'mute' : wWarnOnly(e) ? 'warn' : tone, end: e.amt ? sg(neg ? 'out' : 'in', money(e.amt)) : '', endTone: v || !e.amt ? undefined : tone === 'info' ? 'info' : tone === 'bad' ? 'bad' : tone === 'ok' ? 'ok' : undefined };
   if (v && !e.edTo) { o.dim = true; o.undo = function () { wlRestore(e); }; }
   if (!wlLocked(e)) { o.chev = true; o.go = function () { openSh({ t: 'wlv', id: e.id }); }; o.lp = function () { wlQa(e); }; }
   return phRow(o, e, w.name + ' · ' + wLabel(e));
@@ -7429,7 +7429,7 @@ function wBalBefore(w, date) {
 }
 function wEnt(w, type) { return function () { openSh({ t: 'entry', wid: w.id }, { type: type, amt: '', note: '', sev: 'warn' }); }; }
 function wQa(w) {
-  qa(w.name, balTxt(wBal(w)), [['تسجيل حضور اليوم', 'i-check', function () { openSh({ t: 'status', wid: w.id }); }], ['دفعة نقدية', 'i-wallet', wEnt(w, 'دفعة نقدية')], ['سلفة', 'i-wallet', wEnt(w, 'سلفة')], ['إضافة', 'i-plus', wEnt(w, 'إضافة')], ['مسحوبات', 'i-minus', wEnt(w, 'مسحوبات')], ['خصم', 'i-minus', wEnt(w, 'خصم')], ['مخالفة', 'i-alert', wEnt(w, 'مخالفة')], ['كشف الحساب', 'i-book', function () { shut(); open('worker', { wid: w.id }); }], ['إرسال كشف الحساب للعامل', 'i-send', function () { shut(); wstOpen(w); }]]);
+  qa(w.name, balTxt(wBal(w)), [['تسجيل حضور اليوم', 'i-check', function () { openSh({ t: 'status', wid: w.id }); }], ['دفعة نقدية', 'i-wallet', wEnt(w, 'دفعة نقدية')], ['سلفة', 'i-wallet', wEnt(w, 'سلفة')], ['راتب خارجي', 'i-wallet', wEnt(w, 'راتب خارجي')], ['إضافة', 'i-plus', wEnt(w, 'إضافة')], ['مسحوبات', 'i-minus', wEnt(w, 'مسحوبات')], ['خصم', 'i-minus', wEnt(w, 'خصم')], ['مخالفة', 'i-alert', wEnt(w, 'مخالفة')], ['كشف الحساب', 'i-book', function () { shut(); open('worker', { wid: w.id }); }], ['إرسال كشف الحساب للعامل', 'i-send', function () { shut(); wstOpen(w); }]]);
 }
 function pgWorker() {
   var w = wk(A.wid), a = wAtt(w), st = a ? stat(a.st) : null, b = wBal(w), bl = [];
@@ -7872,7 +7872,7 @@ function shDesc() {
       var bw = wBal(w), after = r2(bw + (plus ? 1 : -1) * ((isV && sev === 'warn') ? 0 : amt)), ef = [];
       if (!fv('dtxt')) A.form.dtxt = today(); var edt = dateNear(fv('dtxt'));
       ef.push(fDate('dtxt', 'التاريخ', '', today()));
-      ef.push(fChips('type', 'نوع الحركة', [['دفعة نقدية', 'دفعة'], ['سلفة', 'سلفة'], ['إضافة', 'إضافة'], ['شراء للمطبخ', 'شراء للمطبخ'], ['مسحوبات', 'مسحوبات'], ['خصم', 'خصم'], ['مخالفة', 'مخالفة'], ['تسوية', 'تسوية']]));
+      ef.push(fChips('type', 'نوع الحركة', [['دفعة نقدية', 'دفعة'], ['سلفة', 'سلفة'], ['راتب خارجي', 'راتب خارجي'], ['إضافة', 'إضافة'], ['شراء للمطبخ', 'شراء للمطبخ'], ['مسحوبات', 'مسحوبات'], ['خصم', 'خصم'], ['مخالفة', 'مخالفة'], ['تسوية', 'تسوية']]));
       if (type === 'تسوية') { if (!fv('adjd')) A.form.adjd = 'down'; ef.push(fSeg('adjd', 'اتجاه التسوية', [['down', 'عليه (نقص)'], ['up', 'له (زيادة)']])); }
       if (isV) {
         ef.push(fChips('sev', 'الإجراء', [['warn', 'تنبيه فقط'], ['ded', 'تنبيه وخصم']]));
@@ -7880,7 +7880,7 @@ function shDesc() {
         if (sev === 'ded') { ef.push(fText('amt', 'مبلغ الخصم', '0', 'decimal')); ef.push(fQuick('amt', 'مبالغ سريعة', [5, 10, 20, 50])); }
       } else {
         ef.push(fPair('amt', 'المبلغ ₪', 'note', 'البيان (اختياري)', type === 'إضافة' ? 'سبب الإضافة: مواصلات، اتصالات، امتياز…' : type === 'شراء للمطبخ' ? 'مثال: خرطوم، أكياس نفايات' : type === 'مسحوبات' ? 'مثال: 8 لتر زيت أخذها' : type === 'خصم' ? 'سبب الخصم' : ''));
-        var qk = (type === 'دفعة نقدية' || type === 'سلفة') ? [50, 100, 200] : [10, 20, 50, 100]; /* دفعة العامل لا تُدفع بـ5 و10: أربعة خيارات في صف واحد (المالك 2026-12-05: زحمة) */
+        var qk = (type === 'دفعة نقدية' || type === 'سلفة' || type === 'راتب خارجي') ? [50, 100, 200] : [10, 20, 50, 100]; /* دفعة العامل لا تُدفع بـ5 و10: أربعة خيارات في صف واحد (المالك 2026-12-05: زحمة) */
         if (type === 'دفعة نقدية' && bw > 0 && qk.indexOf(bw) < 0) qk = [[bw, 'كاملًا\u00A0' + fmt(bw)]].concat(qk);
         ef.push(fQuick('amt', 'مبالغ سريعة', qk));
         if (type === 'دفعة نقدية' || type === 'سلفة') ef = ef.concat(fundFields());
@@ -8334,6 +8334,7 @@ function doEntry(w, type, amt, note, sev, fid, rate, date) {
   else if (type === 'شراء للمطبخ') { var ek = E.wEntry(S, { date: d, w: w.id, kind: 'add', amt: amt, note: note }); ek.cat = 'kbuy'; phTag(ek, pid); }
   else if (type === 'مسحوبات') { var ep = E.wEntry(S, { date: d, w: w.id, kind: 'deduct', amt: amt, note: note }); ep.cat = 'buy'; phTag(ep, pid); }
   else if (type === 'خصم') phTag(E.wEntry(S, { date: d, w: w.id, kind: 'deduct', amt: amt, note: note }), pid);
+  else if (type === 'راتب خارجي') { var ex = E.wEntry(S, { date: d, w: w.id, kind: 'pay', amt: amt, note: note }); ex.ext = true; phTag(ex, pid); audit('راتب خارجي ' + w.name + ': ' + money(amt) + (note ? ' (' + note + ')' : '')); }
   else { var we = phTag(E.wEntry(S, { date: d, w: w.id, kind: 'pay', amt: amt, note: (type === 'سلفة' ? 'سلفة' + (note ? ' — ' + note : '') : note) }), pid); if (fid) { payFund(fid, w, amt, note, type === 'سلفة' ? 'سلفة' : 'راتب', rate, we.id, d); var lm = S.fm[S.fm.length - 1]; if (lm && lm.wl === we.id) { phTag(lm, pid); if (type !== 'سلفة' && fv('pcat')) lm.cat = fv('pcat'); } } }
   shut(); mutated('سُجّل ' + (type === 'دفعة نقدية' ? 'دفع ' + money(amt) : type + (amt ? ' ' + money(amt) : '')) + ' — ' + w.name);
 }
