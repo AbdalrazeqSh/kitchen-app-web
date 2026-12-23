@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.376';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.377';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -826,6 +826,12 @@ function stepFor(unit, v, dir) {
   if (edge ? v <= 5.0001 : v < 5) return 0.25;
   return 0.5;
 }
+/* + و− : أول ضغطة تقرّب الكمية إلى أقرب رقم «سليم» (من مضاعفات الخطوة) في اتجاه الضغط، ثم تعدّ بالخطوة المعتادة (المالك 2026-12-23: 1.37 ← 1.5 ← 1.75) */
+function stepTo(unit, v, dir) {
+  var s = stepFor(unit, v, dir), k = v / s, rk = Math.round(k);
+  if (Math.abs(k - rk) < 1e-6) return Math.max(0, r2(v + dir * s));
+  return Math.max(0, r2((dir > 0 ? Math.ceil(k) : Math.floor(k)) * s));
+}
 function newDraft(kind, ini) {
   return { step: 1, date: today(), kind: kind, init: !!ini, rec: null, inst: null, portions: '', dish: '', pots: 3, over: {}, del: {}, extra: [], editId: null, alt: {}, opts: {}, mkt: {}, fill: {}, pm: 'items', lump: '', xl: [], cf: {} };
 }
@@ -885,7 +891,7 @@ function dLines0() {
 }
 function nudge(id, dir) {
   var l = dLines().filter(function (x) { return x.id === id; })[0], over = Object.assign({}, A.draft.over);
-  over[id] = Math.max(0, r2(l.actual + dir * stepFor(l.unit, l.actual, dir)));
+  over[id] = stepTo(l.unit, l.actual, dir);
   setDraft({ over: over });
 }
 /* مصدر السطر في المعالج: يظهر إن كان من أكثر من مخزن أو من مخزن غير الأول كله (فلا يبدو «يبقى 0» وكأنه من المطبخ وهو من الخارجي) (ظ211) */
