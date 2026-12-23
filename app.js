@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.375';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.376';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1716,6 +1716,12 @@ function distBenQa(g) {
   if (g.loc || g.addr) a.push(['فتح الموقع على الخريطة', 'i-home', function () { benOpenMap(g); }]); a.push(['سجل التوزيع', 'i-ledger', function () { openSh({ t: 'benHist', id: g.id }, { hp: 'all' }); }]); a.push(['تعديل البيانات', 'i-pencil', function () { openSh({ t: 'benEdit', id: g.id }, benForm(g)); }]);
   qa(g.name, benSub(g), a);
 }
+/* المُعلَّم ✓ (محليًا) من الموزَّع: «تمّ X · يبقى Y» بسطر خفيف تحت العنوان؛ لا شيء إن لم يُعلَّم أحد */
+function distTickSub(sh, total, keyOf) {
+  var ck = dchkGet(), ids = dlGet(), n = 0, any = false;
+  ids.forEach(function (id) { if (ck[(sh.id || sh.t) + ':' + id]) { any = true; n += num(keyOf(id)); } });
+  return any ? ' · تمّ ' + fmt(r2(n)) + ' · يبقى ' + fmt(r2(total - n)) : '';
+}
 function distEditFields(sh, mk, clr, day, keyOf) {
   var ids = dlGet(), fl = [], pv = day ? prevDist(day) : null;
   if (pv) {
@@ -1883,7 +1889,7 @@ function daySheet(sh) {
   switch (sh.t) {
     case 'dist': {
       db = E.by(S.batches, sh.id); dgs = bens(); dtot = r2(dgs.reduce(function (a, g) { return a + num('d_' + g.id); }, 0)); var dlk = r2((distLinks()[db.id] || []).reduce(function (a, x) { return a + x.pots; }, 0));
-      R = { title: 'توزيع قدور ' + batchName(db), sub: pl(db.pots || 0, 'قدر واحد', 'قدران', 'قدور') + ' · اكتب عدد القدور لكل مستفيد',
+      R = { title: 'توزيع قدور ' + batchName(db), sub: pl(db.pots || 0, 'قدر واحد', 'قدران', 'قدور') + (distTickSub(sh, db.pots || 0, function (id) { return 'd_' + id; }) || ' · اكتب عدد القدور لكل مستفيد'),
         fields: distEditFields(sh, function (g) { return [fText('d_' + g.id, g.name, '0', 'decimal')]; }, function (id) { A.form['d_' + id] = ''; }, db.date, function (id) { return 'd_' + id; }),
         note: { text: dtot + dlk > db.pots ? 'المجموع ' + fmt(r2(dtot + dlk)) + ' أكبر من قدور الطبخة (' + fmt(db.pots) + ')' : 'الموزّع ' + fmt(r2(dtot + dlk)) + ' من ' + fmt(db.pots) + (dlk ? ' (منها ' + fmt(dlk) + ' سُجّلت من «توزيع القدور» في اليوم)' : '') + (dtot + dlk < db.pots ? ' · يبقى ' + fmt(r2(db.pots - dtot - dlk)) + ' غير موزّع' : ' · موزّعة كلها'), tone: dtot + dlk > db.pots ? 'warn' : dtot + dlk === db.pots ? 'ok' : 'info' },
         ft: { label: 'حفظ التوزيع', ok: dtot + dlk <= db.pots, go: function () { doSetDist(db.id); } } };
