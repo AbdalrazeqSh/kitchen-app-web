@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.373';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.374';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -642,7 +642,7 @@ function fBy(pots) {
 }
 /* شريط بنصفين متساويين لاختيار من 2 إلى 3 (نوع الحركة، العملة) */
 function fSeg(k, label, opts) {
-  var f = fChips(k, label, opts, undefined, true); if (!label) f.lbd = 'none'; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = '0'; f.cbg = '#EEF1EC'; f.cpad = '4px'; f.cflex = '1'; f.cjc = 'center';
+  var f = fChips(k, label, opts, undefined, true); if (!label) f.lbd = 'none'; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = label ? '0 0 auto' : '0'; f.cbg = '#EEF1EC'; f.cpad = '4px'; f.cflex = '1'; f.cjc = 'center';
   f.chips = opts.map(function (o) { var sel = fv(k) === o[0]; return X({ label: o[1], on: sel, selTone: o[2] === 'bad' ? 'bad' : undefined, go: function () { fset(k, o[0]); } }); });
   var paint = function (tk) { f.chips.forEach(function (c, i) { var on = fv(k) === opts[i][0], bad = on && (opts[i][2] === 'bad' || (tk === 'out' && opts[i][2] !== 'ok')), col = bad ? '#B3261E' : '#14563A'; c.bg = on ? col : 'transparent'; c.fg = on ? '#FFFFFF' : '#5B6660'; c.bd = on ? col : 'transparent'; }); };
   paint(''); f.retone = paint;
@@ -2579,7 +2579,7 @@ function pgFund() {
 /* ---------- الإجراءات ---------- */
 function modesOf(f, dir) {
   if (f.curs.length === 1) return [[f.curs[0], f.curs[0] === 'usd' ? 'دولار' : 'شيكل']];
-  return dir === 'out' ? [['ils', 'شيكل'], ['conv', 'شيكل من الدولار'], ['usd', 'دولار']] : [['ils', 'شيكل'], ['usd', 'دولار']];
+  return dir === 'out' ? [['ils', 'شيكل'], ['conv', 'شيكل من $'], ['usd', 'دولار']] : [['ils', 'شيكل'], ['usd', 'دولار']];
 }
 function doMove() {
   var dir = fv('dir') || 'out', f = fund(fv('fund')), ms0 = modesOf(f, dir), md = ms0.some(function (x) { return x[0] === fv('mode'); }) ? fv('mode') : ms0[0][0], a = mpAmt(num('amt')), rt = num('rate'), note = cleanNote(fv('note')), m = { id: mid(S.fm, 'm'), date: moveDate(), h: f.id, dir: dir, note: note }; if (fv('cat')) m.cat = fv('cat'); if (cleanNote(fv('memo'))) m.memo = cleanNote(fv('memo')); phTag(m, phTake());

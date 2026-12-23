@@ -167,11 +167,15 @@ function uiAnim(pkChanged, tdir) {
 function actSpans(items) { var n = items.length, c = n === 6 ? 3 : n >= 7 ? 4 : 0, r = c ? n % c : 0; return items.map(function (it, i) { return i === n - 1 && r ? Object.assign({}, it, { gsp: 'span ' + (c - r + 1) }) : (it.gsp ? it : Object.assign({}, it, { gsp: 'auto' })); }); }
 /* أعمدة الخيارات (رقائق) في كل التطبيق: شبكة بأعمدة متساوية لا رقائق متفاوتة العرض تلتف بلا نظام (المالك 2026-11-28: «تصميمها في كل الصفحات زي الزفت»): حتى 5 قصيرة في صف واحد، 4 فأقل في صف، 6 ثلاثة أعمدة، وأكثر أربعة */
 function chipCols(labels, minw) { var n = labels.length, mx = labels.reduce(function (m, l) { return Math.max(m, String(l).length); }, 0), c = n <= 4 ? Math.max(n, 1) : n === 5 && mx <= 6 ? 5 : n <= 6 ? 3 : 4; return 'repeat(' + c + ',minmax(' + (minw || 0) + 'px,1fr))'; }
-function ddFit() {
+function ddFit(re) {
   var l = root.querySelector('[data-ddl]'); if (!l) return;
+  if (!re) { requestAnimationFrame(function () { ddFit(true); }); setTimeout(function () { ddFit(true); }, 380); } /* بعد رسم الإطار: التمرير والتخطيط يستقران فتُعاد القياسات */
   var sc = l.closest('[style*="overflow-y:auto"]'), btn = l.parentNode.firstElementChild; if (!sc || !btn) return;
   /* القائمة عائمة فوق كل شيء (fixed) لا داخل حاوية التمرير: لا يقصّها الشريط السفلي ولا يضيّقها ما فوق الزر؛ تنزل إن اتسعت كلها وإلا تأخذ الجهة الأرحب بارتفاع حتى 8 صفوف وعرض يتسع للنافذة (المالك 2026-11-30: «ضيق، غير مريح»: ظهر منها صفّان ونصف) */
   var br = btn.getBoundingClientRect(), H = window.innerHeight, W = window.innerWidth, want = Math.min(l.scrollHeight, 8 * 44 + 2);
+  /* لا تغطي القائمة حقلها: إن ضاق الأسفل مُرّر النافذة لترفع الحقل ثم تنزل القائمة تحته (المالك 2026-12-23: القائمة تخفي عنوان الحقل وقيمته) */
+  var bl0 = H - br.bottom - 14, nd = Math.min(want - bl0, sc.scrollHeight - sc.clientHeight - sc.scrollTop, br.top - sc.getBoundingClientRect().top - 8);
+  if (bl0 < want && nd > 0) { sc.scrollTo({ top: sc.scrollTop + nd, behavior: 'instant' }); br = btn.getBoundingClientRect(); }
   var fx = true;
   if (fx) {
     var below = H - br.bottom - 14, above = br.top - 14, dn = below >= want || below >= above, room = dn ? below : above, mh = Math.max(132, Math.min(want, room));
