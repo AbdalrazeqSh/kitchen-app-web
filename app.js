@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.380';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.381';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1083,20 +1083,25 @@ function editPlan(p) {
   shut(); open('batch', { draft: d });
 }
 /* بطاقة صنف واحد من نافذة خطة أو طبخة (ظ233): تُفتح مباشرة، وحفظها (أو إزالته أو استبداله) يكتب في الخطة/الطبخة ويعود لنافذتها لا للمعالج */
-function lineOnlyOpen(kind, o, itemId) {
+function lineOnlyDraft(kind, o) {
   var d;
   if (kind === 'plan') { d = draftFromPlan(o, newDraft(o.kind || 'private', !!o.init)); d.date = o.date; d.planEdit = o.id; delete d.planId; }
   else {
-    var r = rec(o.recipe) || GHOST_REC; if (!r) { say('وصفة هذه الطبخة غير متوفرة للتعديل'); return; }
+    var r = rec(o.recipe) || GHOST_REC; if (!r) { say('وصفة هذه الطبخة غير متوفرة للتعديل'); return null; }
     var i = inst(o.inst); d = newDraft(o.kind, !!(i && i.init));
     d.rec = r.id; d.inst = o.inst || null; d.pots = o.pots || 1; d.potNote = o.potNote || ''; d.portions = o.portions || ''; d.editId = o.id; d.date = o.date; d.dish = o.dish && o.dish !== r.name ? o.dish : '';
     draftFromBatch(d, o, r);
   }
-  d.step = 2; d.lineOnly = { kind: kind, id: o.id }; A.draft = d;
+  d.step = 2; d.lineOnly = { kind: kind, id: o.id }; return d;
+}
+function lineOnlyOpen(kind, o, itemId) {
+  var d = lineOnlyDraft(kind, o); if (!d) return; A.draft = d;
   var ln = dLines().filter(function (x) { return x.id === itemId; })[0];
   if (!ln) { A.draft = null; return; }
   openSh({ t: 'bline', id: itemId }, { qty: String(ln.actual), by: 'all' });
 }
+/* إضافة مكوّن من نافذة الخطة/الطبخة: قائمة الأصناف نفسها (extra) بالمسودة المؤقتة */
+function lineOnlyAdd(kind, o) { var d = lineOnlyDraft(kind, o); if (!d) return; A.draft = d; openSh({ t: 'extra', item: null }); }
 function lineOnlyDone() {
   var d = A.draft, lo = d.lineOnly, r = rec(d.rec) || GHOST_REC, msg;
   if (lo.kind === 'plan') {
@@ -7962,6 +7967,7 @@ function shDesc() {
         bacts.push(X({ title: 'التاريخ', icon: 'i-calendar', go: function () { openSh({ t: 'bdate', id: b.id }, { day: '', dtxt: b.date }); } }));
         if (b.kind === 'private') bacts.push(X({ title: distLeft(b) > 0 ? 'التوزيع · ' + fmt(distLeft(b)) : 'التوزيع', icon: 'i-users', go: function () { openSh({ t: 'dist', id: b.id }, distForm(b)); } }));
         if (b.kind === 'external' && b.inst) bacts.push(X({ title: 'المتفق عليه', icon: 'i-wallet', go: function () { openSh({ t: 'agreed', id: b.id }, { ag: b.agreed != null ? String(b.agreed) : '' }); } }));
+        if (canEdit) bacts.push(X({ title: 'مكوّن', icon: 'i-plus', go: function () { lineOnlyAdd('batch', b); } }));
         bacts.push(X({ title: 'الأصناف والأسعار', icon: 'i-pencil', go: function () { fixOpen(b); } }));
         bacts.push(X({ title: 'نسخة للشيف', icon: 'i-send', go: function () { shareChefBatch(b); } }));
         bacts.push(X({ title: 'تكرار', icon: 'i-copy', go: function () { startRepeat(b); } }));
@@ -8147,6 +8153,7 @@ function shDesc() {
       var pacts = [X({ title: 'التاريخ', icon: 'i-calendar', go: function () { openSh({ t: 'planDate', id: pv.id }, { day: '', dtxt: pv.date }); } })];
       if (isPriv) pacts.push(X({ title: 'التوزيع', icon: 'i-users', go: function () { var f = {}, d0 = pv.dist || {}; bens().forEach(function (g) { f['d_' + g.id] = d0[g.id] ? String(d0[g.id]) : ''; }); openSh({ t: 'pdist', id: pv.id }, dlAuto(f)); } }));
       pacts.push(X({ title: 'تعديل', icon: 'i-pencil', go: function () { editPlan(pv); } }));
+      pacts.push(X({ title: 'مكوّن', icon: 'i-plus', go: function () { lineOnlyAdd('plan', pv); } }));
       pacts.push(X({ title: 'نسخة للشيف', icon: 'i-send', go: function () { shareChefPlan(pv); } }));
       var prows = sc.map(function (l) { return { l: l, rem: aft[l.item] != null ? aft[l.item] : 0 }; }).map(function (z, i) { z.i = i; return z; }).sort(function (a, b) { return (isSpiceIt(a.l.item) - isSpiceIt(b.l.item)) || (a.rem - b.rem) || (a.i - b.i); }).map(function (z) {
         var l = z.l, rem = z.rem, it2 = item(l.item), pkN = packFull(it2, l.qty), pkR = packFull(it2, Math.abs(rem));
