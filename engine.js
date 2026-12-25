@@ -199,11 +199,18 @@
 
   /* آخر استعمال وكمية أيام الاستعمال فقط (لا متوسطًا مضلِّلًا) */
   function usage(s, item, led) {
-    var days = {};
-    s.moves.forEach(function (m) { if (m.item === item && (!led || m.led === led) && (m.kind === 'batch' || m.kind === 'hist' || m.kind === 'issue')) days[m.date] = (days[m.date] || 0) - m.q; });
+    var days = {}, cook = {};
+    s.moves.forEach(function (m) {
+      if (m.item === item && (!led || m.led === led) && (m.kind === 'batch' || m.kind === 'hist' || m.kind === 'issue')) {
+        days[m.date] = (days[m.date] || 0) - m.q;
+        if (m.kind !== 'issue') cook[m.date] = 1; /* يوم طبخ فعلي: الصرف والتالف وحدهما ليسا يوم طبخ */
+      }
+    });
     var ds = Object.keys(days).filter(function (d) { return days[d] > 0.0005; }).sort();
     if (!ds.length) return null;
-    var vals = ds.map(function (d) { return days[d]; });
+    /* المعتاد = وسيط آخر 14 يوم طبخ (يشمل صرف ذلك اليوم)؛ إن لم يوجد يوم طبخ فكل الأيام */
+    var cs = ds.filter(function (d) { return cook[d]; }), base = (cs.length ? cs : ds).slice(-14);
+    var vals = base.map(function (d) { return days[d]; });
     return { last: ds[ds.length - 1], lastQty: r3(days[ds[ds.length - 1]]), days: ds.length, typical: r3(vals.slice().sort(function (a, b) { return a - b; })[Math.floor(vals.length / 2)]) };
   }
 
