@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.384';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.385';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1783,12 +1783,16 @@ function distEditFields(sh, mk, clr, day, keyOf) {
 function distForm(b) { var f = {}, d = b.dist || {}; bens().forEach(function (g) { f['d_' + g.id] = d[g.id] ? String(d[g.id]) : ''; }); return dlAuto(f); }
 function dayDist() { return (S.dist || []).filter(function (x) { return x.date === today(); }); }
 function dayBatches(kind) { return S.batches.filter(function (b) { return b.date === today() && !b.void && (!kind || b.kind === kind); }); }
+/* طبخة «مع القدور» (المالك 2026-12-25: لحمة تُضاف على قدور الأرز): لا توزيع لها ولا تُحسب نقطة ولا «غير موزّع»؛ وقدورها وموادها وتكلفتها كما هي */
+function ontoHost(b) { if (!b || !b.onto || b.kind !== 'private') return null; var h = E.by(S.batches, b.onto); return h && !h.void && h.id !== b.id && h.date === b.date && h.kind === 'private' && !h.onto ? h : null; }
+function distable(b) { return b.kind === 'private' && !b.void && !ontoHost(b); }
 function distAgg(batches, withDay) { // التوزيع حسب النقطة: الطبخات الخارجية لمؤسستها، والذاتية لمستفيديها
   var map = {}, order = [], priv = 0, given = 0;
   var add = function (key, name, pots, dish) { if (!map[key]) { map[key] = { name: name, pots: 0, dishes: {} }; order.push(key); } map[key].pots = r2(map[key].pots + pots); if (dish) map[key].dishes[dish] = r2((map[key].dishes[dish] || 0) + pots); };
   batches.forEach(function (b) {
     var dish = b.distTot ? '' : batchName(b);
     if (b.kind === 'external') { var i = inst(b.inst); add('i:' + b.inst, (i && i.init ? 'مبادرة · ' : 'مؤسسة · ') + (i ? i.name : ''), b.pots || 0, dish); return; }
+    if (ontoHost(b)) return;
     var d = b.dist || {}; priv = r2(priv + (b.pots || 0));
     Object.keys(d).forEach(function (k) { if (d[k] > 0) { add('g:' + k, benName(k), d[k], dish); given = r2(given + d[k]); } });
   });
@@ -4422,22 +4426,22 @@ function repDoc(k, forceExp) {
   if (k === 'cook' || k === 'wck') {
     var priv = k === 'wck', EXT = SH('extra') /* «خارجي» = الطبخ الخارجي وحده */, XM = SH('xmat') /* «مواد من الخارجي» = ما استُهلك من المخزن الخارجي، مستقل عن الطبخ الخارجي */, dc = dayCalc(priv ? 'private' : EXT ? '' : 'noext'), tb = dc.tb, da = distAgg(tb), nm = dc.order.length, xb = priv ? dayBatches('external') : [], potsExt = xb.length; /* نسخة المراقب ذاتية فقط، ويُذكر الطبخ الخارجي بسطر سفلي في الطبخات */
     P.title = 'الاستهلاك اليومي'; P.sub = priv ? 'المراقب' : '';
-    var pd = potsByDish(tb); P.empty = !tb.length && !xb.length && !nm;
+    var ontoB = tb.filter(ontoHost), pd = potsByDish(tb.filter(function (b) { return !ontoHost(b); })), ontoTxt = function (x) { var o = ontoB.filter(function (b) { return batchName(ontoHost(b)) === x.name; }); return potsTxt(x.pots, x.name) + (o.length ? ' مع ' + potsByDish(o).map(function (y) { return fmt(y.pots) + ' ' + potsWord(y.pots) + ' ' + y.name; }).join(' و') : ''); }; P.empty = !tb.length && !xb.length && !nm;
     var extLead = potsExt > 0 && EXT && !SH('batches') ? '+ ' + extPotsTxt(xb) + ' (طبخ خارجي)' : ''; /* سطر مستقل بعد الجملة العلوية حين يُخفى جدول الطبخات (الجدول يحمله بسطره السفلي)؛ ولا أثر له إن أُطفئ «خارجي» */
     P.leadX = extLead;
-    P.lead = tb.length ? 'طُبخ ' + pd.map(function (x) { return potsTxt(x.pots, x.name); }).join(' + ') + (SH('dist') && da.rows.length ? '، توزّعت على ' + pl(da.rows.length, 'نقطة واحدة', 'نقطتان', 'نقاط') : '') + (SH('dist') && da.und > 0 ? '، ويبقى ' + fmt(da.und) + ' غير موزّع' : '') + '.' : extLead || potsExt > 0 && EXT ? '' : 'لا طبخ اليوم.';
+    P.lead = tb.length ? 'طُبخ ' + pd.map(ontoTxt).join(' + ') + (SH('dist') && da.rows.length ? '، توزّعت على ' + pl(da.rows.length, 'نقطة واحدة', 'نقطتان', 'نقاط') : '') + (SH('dist') && da.und > 0 ? '، ويبقى ' + fmt(da.und) + ' غير موزّع' : '') + '.' : extLead || potsExt > 0 && EXT ? '' : 'لا طبخ اليوم.';
     if (tb.length && SH('batches')) P.lead = SH('dist') && da.rows.length ? 'توزّعت على ' + pl(da.rows.length, 'نقطة واحدة', 'نقطتان', 'نقاط') + (da.und > 0 ? '، ويبقى ' + fmt(da.und) + ' غير موزّع' : '') + '.' : ''; /* جدول الطبخات يغني عن تكرار أسمائها في الملخص */
     if (priv && di.sent && di.sent.ver > 1) P.lead = 'نسخة معدَّلة رقم ' + di.sent.ver + ' — تعديل في: ' + di.sent.ch.join('، ') + '. ' + P.lead;
     P.hasTiles = SH('tiles'); P.tiles = [{ label: plw(dc.pots, 'قدر', 'قدور'), value: fmt(dc.pots) }].concat(priv ? (XM ? [(function (n) { return { label: plw(n, 'صنف خارجي', 'أصناف خارجية'), value: String(n) }; })(dc.order.filter(function (id) { return dc.agg[id].ext > 0; }).length)] : []) : [{ label: plw(nm, 'صنف', 'أصناف'), value: String(nm) }]);
-    var sk = pd.length > 0 && pd.every(function (x) { return x.kind === pd[0].kind; }); /* نوع واحد لكل الطبخات: لا عمود «النوع» */
-    var br = pd.map(function (x) { return sk ? R([C(x.name, { b: 1 }), C(fmt(x.pots), { c: 1, b: 1 })]) : R([C(x.name, { b: 1 }), C(KN[x.kind], { c: 1 }), C(fmt(x.pots), { c: 1, b: 1 })]); });
+    var sk = pd.length > 0 && pd.every(function (x) { return x.kind === pd[0].kind; }) && ontoB.every(function (b) { return b.kind === pd[0].kind; }); /* نوع واحد لكل الطبخات: لا عمود «النوع» */
+    var pdT = pd.concat(ontoB.map(function (b) { return { name: batchName(b) + ' · مع ' + batchName(ontoHost(b)), kind: b.kind, pots: b.pots || 0 }; })), br = pdT.map(function (x) { return sk ? R([C(x.name, { b: 1 }), C(fmt(x.pots), { c: 1, b: 1 })]) : R([C(x.name, { b: 1 }), C(KN[x.kind], { c: 1 }), C(fmt(x.pots), { c: 1, b: 1 })]); });
     if (tb.length) br.push(sk ? R([C('الإجمالي', { b: 1 }), C(fmt(dc.pots), { c: 1, b: 1 })], true) : R([C('الإجمالي', { b: 1 }), C(''), C(fmt(dc.pots), { c: 1, b: 1 })], true));
     if (potsExt > 0 && EXT) br.push(sk ? R([C('طبخ خارجي: ' + extPotsTxt(xb), {}), C('')], false, 'ext') : R([C('طبخ خارجي: ' + extPotsTxt(xb), {}), C(''), C('')], false, 'ext'));
     if (SH('batches')) P.secs.push(secK('batches', sk ? psec(TT('الطبخات', 'batches'), '1fr 54px', ['الطبخة', 'القدور'], br, 'لا طبخ اليوم') : psec(TT('الطبخات', 'batches'), '1fr 84px 54px', ['الطبخة', 'النوع', 'القدور'], br, 'لا طبخ اليوم')));
     /* التوزيع: مخيمان بجانب بعض لتقصير الورقة؛ وسطر الطبخة يُحذف إن كانت الطبخة واحدة لكل الجهات */
     var one = pd.length <= 1, dcells = da.rows.map(function (r, i) { return { name: r.name, val: fmt(r.pots), sub: one ? '' : r.dishes, hasSub: !one && !!r.dishes, fg: '#1B2421', st: i % 2 ? '' : 'border-inline-end:1px solid #EDEFEA;' }; });
     if (da.und > 0) dcells.push({ name: 'غير موزّع', val: fmt(da.und), sub: '', hasSub: false, fg: CL.warn, st: dcells.length % 2 ? '' : 'border-inline-end:1px solid #EDEFEA;' });
-    if (SH('dist') && da.rows.length) P.secs.push(secK('dist', { isGrid: true, gcols: '1fr 1fr', isTab: false, isDual: false, title: TT('التوزيع', 'dist'), cells: dcells, hasTotal: dcells.length > 0, totLabel: 'الإجمالي', totVal: fmt(dc.pots), hasEmpty: !dcells.length, empty: 'لا توزيع بعد' }));
+    if (SH('dist') && da.rows.length) P.secs.push(secK('dist', { isGrid: true, gcols: '1fr 1fr', isTab: false, isDual: false, title: TT('التوزيع', 'dist'), cells: dcells, hasTotal: dcells.length > 0, totLabel: 'الإجمالي', totVal: fmt(r2(dc.pots - ontoB.reduce(function (a, b) { return a + (b.pots || 0); }, 0))), hasEmpty: !dcells.length, empty: 'لا توزيع بعد' }));
     var isSp = function (id) { return (item(id) || {}).grp === 'spice'; }, ordM = dc.order.filter(function (id) { return !isSp(id); }).concat(dc.order.filter(isSp)); /* الأساسية ثم البهارات في جدول واحد بلا فاصل */
     var mr = ordM.map(function (id) {
       var it = item(id), a = dc.agg[id], tot = r3(a.cook + a.other), parts = [];
@@ -6838,7 +6842,8 @@ function batchQa(b) {
   var a = [['فتح الطبخة', 'i-pot', function () { openSh({ t: 'bview', id: b.id }); }]];
   if (!b.void) {
     a.push(['تغيير تاريخ الطبخة', 'i-calendar', function () { openSh({ t: 'bdate', id: b.id }, { day: '', dtxt: b.date }); }]);
-    if (b.kind === 'private') a.push(['توزيع القدور', 'i-users', function () { openSh({ t: 'dist', id: b.id }, distForm(b)); }]);
+    if (b.kind === 'private' && !ontoHost(b)) a.push(['توزيع القدور', 'i-users', function () { openSh({ t: 'dist', id: b.id }, distForm(b)); }]);
+    if (b.kind === 'private' && ontoOpen(b, true)) a.push([ontoHost(b) ? 'مع ' + batchName(ontoHost(b)) : 'مع القدور', 'i-pot', function () { ontoOpen(b); }]);
     a.push(['نسخة للشيف', 'i-send', function () { shareChefBatch(b); }]);
   }
   qa(batchName(b), dlabel(b.date), a);
@@ -6966,8 +6971,8 @@ function pgToday() {
   bl.push(B('rows', { title: 'يحتاج انتباهك' + (att.length ? ' (' + att.length + ')' : ''), items: aItems, empty: hidN ? '' : 'لا شيء يحتاج انتباهك الآن' }));
   bl.push(B('rows', { title: 'طبخات اليوم' + (tb.length ? ' (' + tb.length + ')' : ''), sort: sortInfo('batches'), items: sortedBatches(tb).map(function (b) { return batchRow(b, true); }), empty: hol ? 'عطلة: لا طبخ اليوم' : 'لا طبخ اليوم بعد' }));
   var pv = dayBatches('private');
-  if (f !== 'external' && (pv.length || dayDist().length)) {
-    var pvOnly = pv.filter(function (b) { return b.kind === 'private' && !b.void; }), da0 = distAgg(pv), drows = [X({ par: true, icon: 'i-pot', icTone: da0.und > 0 ? 'warn' : 'ok', title: 'الموزّع ' + fmt(da0.given) + ' من ' + fmt(da0.priv) + ' قدر', sub: da0.und > 0 ? 'غير موزّع ' + fmt(da0.und) : 'كلها موزّعة', tag: da0.und > 0 ? 'ناقص' : 'تمّ', tagTone: da0.und > 0 ? 'warn' : 'ok', chev: !!pvOnly.length, go: pvOnly.length ? function () { distOpenToday(pvOnly); } : null })];
+  if (f !== 'external' && (pv.filter(distable).length || dayDist().length)) {
+    var pvOnly = pv.filter(distable), da0 = distAgg(pv), drows = [X({ par: true, icon: 'i-pot', icTone: da0.und > 0 ? 'warn' : 'ok', title: 'الموزّع ' + fmt(da0.given) + ' من ' + fmt(da0.priv) + ' قدر', sub: da0.und > 0 ? 'غير موزّع ' + fmt(da0.und) : 'كلها موزّعة', tag: da0.und > 0 ? 'ناقص' : 'تمّ', tagTone: da0.und > 0 ? 'warn' : 'ok', chev: !!pvOnly.length, go: pvOnly.length ? function () { distOpenToday(pvOnly); } : null })];
     dayDist().forEach(function (x) { drows.push(X({ kid: true, icon: 'i-users', icTone: 'mute', title: benName(x.ben), sub: x.dish ? (rec(x.dish) || {}).name : '', tag: fmt(x.pots) + ' قدر', tagTone: 'mute', chev: true, go: function () { openSh({ t: 'distDay', eid: x.id }, { ben: x.ben, pots: String(x.pots), dish: x.dish || '' }); },
       lp: function () { var g = E.by(S.bens || [], x.ben); if (g) benQa(g); } })); });
     bl.push(B('rows', { title: 'توزيع القدور', act: 'توزيع', actGo: function () { openSh({ t: 'distDay' }, { ben: '', pots: '', dish: distDish0() }); }, items: drows }));
@@ -7985,7 +7990,8 @@ function shDesc() {
         ft2: unc ? (canEdit ? { label: 'تعديل الكميات', go: function () { startEdit(b); } } : null) : b.void ? null : { label: 'إلغاء الطبخة', go: function () { openSh({ t: 'voidB', id: b.id }); } } };
       if (!b.void) {
         bacts.push(X({ title: 'التاريخ', icon: 'i-calendar', go: function () { openSh({ t: 'bdate', id: b.id }, { day: '', dtxt: b.date }); } }));
-        if (b.kind === 'private') bacts.push(X({ title: distLeft(b) > 0 ? 'التوزيع · ' + fmt(distLeft(b)) : 'التوزيع', icon: 'i-users', go: function () { openSh({ t: 'dist', id: b.id }, distForm(b)); } }));
+        if (b.kind === 'private' && !ontoHost(b)) bacts.push(X({ title: distLeft(b) > 0 ? 'التوزيع · ' + fmt(distLeft(b)) : 'التوزيع', icon: 'i-users', go: function () { openSh({ t: 'dist', id: b.id }, distForm(b)); } }));
+        if (b.kind === 'private' && ontoOpen(b, true)) bacts.push(X({ title: ontoHost(b) ? 'مع ' + batchName(ontoHost(b)) : 'مع القدور', icon: 'i-pot', go: function () { ontoOpen(b); } }));
         if (b.kind === 'external' && b.inst) bacts.push(X({ title: 'المتفق عليه', icon: 'i-wallet', go: function () { openSh({ t: 'agreed', id: b.id }, { ag: b.agreed != null ? String(b.agreed) : '' }); } }));
         if (canEdit) bacts.push(X({ title: 'مكوّن', icon: 'i-plus', go: function () { lineOnlyAdd('batch', b); } }));
         bacts.push(X({ title: 'الأصناف والأسعار', icon: 'i-pencil', go: function () { fixOpen(b); } }));
@@ -8144,6 +8150,12 @@ function shDesc() {
       R = { title: pr.name, sub: (pdt ? dlabel(pdt) : 'اختر التاريخ') + ' · ' + (pp ? pl(pp, 'قدر واحد', 'قدران', 'قدور') : 'اكتب عدد القدور'), fields: pf,
         note: pp ? { text: shortN ? 'يوجد ' + pl(shortN, 'صنف واحد ينقص', 'صنفان ينقصان', 'أصناف تنقص') + ' عن هذه الطبخة بحسب الرصيد الآن بعد الطبخات المخططة قبلها.' : 'المواد الحالية تكفي هذه الطبخة.', tone: shortN ? 'warn' : 'ok' } : null,
         ft: { label: 'إضافة للخطة', ok: pp >= 1 && pp <= 500 && !!pdt, go: function () { doAddPlan(pr, pp); } } };
+      break;
+    }
+    case 'onto': {
+      var onb = E.by(S.batches, sh.id), onc = ontoCands(onb);
+      R = { title: 'مع القدور', sub: batchName(onb) + ' · ' + pl(onb.pots || 0, 'قدر واحد', 'قدران', 'قدور'), fields: [fDD('host', 'تُضاف على', [['', 'بدون (تُوزَّع وحدها)']].concat(onc.map(function (h) { return [h.id, batchName(h) + ' · ' + fmt(h.pots || 0) + ' قدر']; })))],
+        ft: { label: 'حفظ', ok: true, go: function () { doOnto(onb.id, fv('host') || ''); } }, ft2: { label: 'رجوع', go: function () { openSh({ t: 'bview', id: onb.id }); } } };
       break;
     }
     case 'agreed': {
@@ -8446,6 +8458,9 @@ function doSetBatchDate(id, dt) {
   var b = E.by(S.batches, id), was = b.date; E.setBatchDate(S, id, dt); audit('نقل تاريخ «' + batchName(b) + '» من ' + dlabel(was) + ' إلى ' + dlabel(dt)); shDone(); mutated('نُقلت «' + batchName(b) + '» إلى ' + dlabel(dt));
 }
 function doAgreed(id, amt) { var b = E.by(S.batches, id), was = b.agreed; b.agreed = amt == null ? null : amt; if (b.agreed == null) delete b.agreed; audit('المتفق عليه لـ«' + batchName(b) + '»: ' + (was != null ? money(was) : 'التكلفة') + ' ← ' + (amt != null ? money(amt) : 'التكلفة')); openSh({ t: 'bview', id: id }); mutated('حُفظ المتفق عليه', function () { if (was == null) delete b.agreed; else b.agreed = was; save(); render(); }); }
+function ontoCands(b) { if (S.batches.some(function (x) { return !x.void && x.onto === b.id; })) return []; return S.batches.filter(function (x) { return x.kind === 'private' && !x.void && x.date === b.date && x.id !== b.id && !x.onto; }); }
+function ontoOpen(b, probe) { var ok = !!b.onto || (ontoCands(b).length > 0 && distSum(b) === 0); if (probe) return ok; if (!ok) return; openSh({ t: 'onto', id: b.id }, { host: b.onto || '' }); }
+function doOnto(id, host) { var b = E.by(S.batches, id), was = b.onto || ''; if (host) b.onto = host; else delete b.onto; audit('«' + batchName(b) + '» ' + (host ? 'مع ' + batchName(E.by(S.batches, host)) : 'تُوزَّع وحدها')); openSh({ t: 'bview', id: id }); mutated(host ? 'أُضيفت مع القدور' : 'ستُوزَّع وحدها', function () { if (was) b.onto = was; else delete b.onto; save(); render(); }); }
 function doVoid(id) { var b = E.by(S.batches, id); E.voidBatch(S, id, today()); shut(); mutated('أُلغيت «' + batchName(b) + '» وأُعيدت موادها'); }
 
 /* ---------- الأرصدة الافتتاحية ---------- */
