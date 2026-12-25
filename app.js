@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.383';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.384';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7630,6 +7630,23 @@ function newId(prefix, list) { var n = list.length + 1, id; do { id = prefix + n
 function qa(title, sub, acts) { openSh({ t: 'qa', title: title, sub: sub, acts: acts }); }
 function openItemEdit(it) { openSh({ t: 'itemEdit', id: it.id }, { name: it.name, unit: it.unit, unitNew: '', packType: it.pack ? it.pack.name : 'none', packNew: '', packN: it.pack ? String(it.pack.n) : '', cond: it.cond || 'جاف', condNew: '', grp: it.grp || '', alias: (it.alias || []).join('، '), sup: it.sup || '', price: String(it.price || '') }); }
 /* ضغطة حركة في سجل الصنف تفتح مصدرها: توريدة (سطرها)، طبخة (تعديلها)، صرف/إرجاع (نافذة الإرجاع) */
+/* سجل الصنف: ما يخص بندًا واحدًا صف واحد بصافيه (حركات الطبخة الواحدة وتعديلاتها، صرف/إرجاع بالسبب واليوم نفسه)؛ السجل الأصلي لا يتغير (ظ236) */
+function mvGroup(list) {
+  var out = [], idx = {};
+  list.forEach(function (m) {
+    var k = m.kind === 'batch' && m.ref ? 'b|' + m.ref : (m.kind === 'issue' ? 'i|' + m.date + '|' + (m.note || '') : '');
+    if (!k) { out.push(m); return; }
+    var g = idx[k];
+    if (!g) { g = idx[k] = Object.assign({}, m, { q: 0, n0: 1 }); out.push(g); }
+    g.q = r3(g.q + m.q);
+    if (m.kind === 'batch' && m.note && m.note.indexOf('تعديل: ') !== 0) g.note = m.note;
+  });
+  out.forEach(function (g) {
+    if (g.kind === 'batch' && g.note) g.note = g.note.replace(/^تعديل: /, '');
+    if (g.kind === 'issue') g.ref = g.q > 0 ? 'ret' : undefined;
+  });
+  return out.filter(function (g) { return !(g.n0 && g.q === 0); });
+}
 function moveGo(m, it) {
   if (m.kind === 'receive') {
     var d = (S.drafts || []).filter(function (x) { return (x.done === 'approved') && supMoves(x).indexOf(m.id) >= 0; })[0];
@@ -7815,7 +7832,7 @@ function shDesc() {
     }
     case 'item': {
       it = item(sh.id); l = A.led; q0 = E.balance(S, l, it.id); st = stStatus(q0, it.id);
-      var td0 = today(), mvAll = S.moves.filter(function (m) { return m.led === l && m.item === it.id; }).sort(function (a, b) { return a.date === b.date ? b.ts - a.ts : (a.date < b.date ? 1 : -1); }), mv = mvAll.slice(0, Math.max(8, mvAll.filter(function (m) { return m.date === td0; }).length));
+      var td0 = today(), mvAll = mvGroup(S.moves.filter(function (m) { return m.led === l && m.item === it.id; }).sort(function (a, b) { return a.date === b.date ? b.ts - a.ts : (a.date < b.date ? 1 : -1); })), mv = mvAll.slice(0, Math.max(8, mvAll.filter(function (m) { return m.date === td0; }).length));
       var ipk = packsOf(it), ptx = packTxt(it, q0), uu = usageOf(it.id);
       var info = [
         X({ title: 'الرصيد في ' + led(l).name, end: fmt(q0) + ' ' + it.unit, endSub: ptx, endTone: st.rank < 3 ? 'warn' : 'ok' })
