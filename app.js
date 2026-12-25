@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.381';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.382';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3628,7 +3628,7 @@ function orderSheet(sh) {
     }
     case 'dpick': {
       d = draftOf(sh.did);
-      R = pickOr(itemList(d.led), { title: sh.lid ? 'اختر الصنف' : 'سطر جديد', sub: sh.lid ? 'للسطر الذي لم يُفهم' : 'اختر الصنف ثم اكتب كميته', plural: 'الأصناف', addLabel: 'إضافة صنف جديد', sel: '',
+      R = pickOr(itemList(d.led, null, { have: haveOf(d.lines) }), { title: sh.lid ? 'اختر الصنف' : 'سطر جديد', sub: sh.lid ? 'للسطر الذي لم يُفهم' : 'اختر الصنف ثم اكتب كميته', plural: 'الأصناف', addLabel: 'إضافة صنف جديد', sel: '',
         onPick: function (id) {
           var l2 = sh.lid ? E.by(d.lines, sh.lid) : null;
           if (!l2) { l2 = { id: newId('l', d.lines), raw: item(id).name, item: id, qty: 0, price: 0, flag: 'qty' }; d.lines.push(l2); }
@@ -3658,7 +3658,7 @@ function orderSheet(sh) {
     }
     case 'supPick': {
       d = draftOf(sh.sid);
-      R = pickOr(itemList(d.led), { title: 'اختر الصنف', sub: 'بدل الصنف الحالي', plural: 'الأصناف', addLabel: 'إضافة صنف جديد', sel: '',
+      R = pickOr(itemList(d.led, null, { have: haveOf(d.lines) }), { title: 'اختر الصنف', sub: 'بدل الصنف الحالي', plural: 'الأصناف', addLabel: 'إضافة صنف جديد', sel: '',
         onPick: function (id) { var q0 = fv('qty'); openSh({ t: 'supLine', sid: d.id, lid: sh.lid, pick: id }, { unitMode: 'base', qty: q0 }); },
         onAdd: function (name) { openSh({ t: 'addItem', then: '' }, { name: name, unit: 'كيلو', price: '', packType: 'none', packN: '', cond: 'جاف' }); } });
       break;
@@ -4043,7 +4043,7 @@ function saleSheet(sh) {
       break;
     }
     case 'saleLine': {
-      if (!sh.item) { R = pickOr(itemList(saleExt()), { title: 'صنف للبيع', sub: '', plural: 'الأصناف', addLabel: '', sel: '', onPick: function (id) { openSh({ t: 'saleLine', item: id }, { sq: '', sp: '', st: '', su: '' }); } }); break; }
+      if (!sh.item) { R = pickOr(itemList(saleExt(), null, { have: haveOf(saleLines()) }), { title: 'صنف للبيع', sub: '', plural: 'الأصناف', addLabel: '', sel: '', onPick: function (id) { openSh({ t: 'saleLine', item: id }, { sq: '', sp: '', st: '', su: '' }); } }); break; }
       it = item(sh.item); iq = num('sq'); p = num('sp'); var pks = packsOf(it), pk = fv('su') !== '' && fv('su') != null ? pks[+fv('su')] : null, pn = pk ? pk.n : 1, un = pk ? pk.name : it.unit;
       t = fv('st') !== '' ? num('st') : r2(iq * p);
       R = { title: it.name, sub: it.unit + (fv('slink') === 'ext' ? ' · الرصيد ' + fmt(E.balance(S, saleExt(), it.id)) : ''), fields: (pks.length ? [fSeg('su', 'البيع بـ', [['', it.unit]].concat(pks.map(function (x, i) { return [String(i), x.name + ' (' + fmt(x.n) + ' ' + it.unit + ')']; })))] : []).concat([fText('sq', 'الكمية (' + un + ')', '0', 'decimal', pk && iq > 0 ? '= ' + fmt(r2(iq * pn)) + ' ' + it.unit : ''), fText('sp', 'سعر ' + un, '0', 'decimal'), fText('st', 'الإجمالي', String(r2(iq * p)), 'decimal', t < r2(iq * p) ? 'خصم ' + money(r2(iq * p - t)) : '')]),
@@ -4978,7 +4978,7 @@ function fixSheet(sh) {
       ft: { label: 'تطبيق', ok: !!(fv('dn') || '').trim(), go: function () { f.dish = fv('dn').trim(); openSh({ t: 'bfix', id: f.id }); } } };
     case 'bfp': return { title: 'عدد القدور', sub: 'اكتب العدد مباشرة', fields: [fText('n', 'عدد القدور', '0', 'decimal')],
       ft: { label: 'تطبيق', ok: num('n') > 0, go: function () { f.pots = num('n'); openSh({ t: 'bfix', id: f.id }); } } };
-    case 'bfadd': return pickOr(itemList(E.by(S.batches, f.id).order[0]), { title: 'إضافة صنف', sub: 'اختر الصنف أو أضف صنفًا جديدًا', plural: 'الأصناف', addLabel: 'إضافة صنف جديد', sel: '',
+    case 'bfadd': return pickOr(itemList(E.by(S.batches, f.id).order[0], null, { have: haveOf(f.lines) }), { title: 'إضافة صنف', sub: 'اختر الصنف أو أضف صنفًا جديدًا', plural: 'الأصناف', addLabel: 'إضافة صنف جديد', sel: '',
       onPick: function (id) { var it = item(id); f.lines.push({ item: id, qty: 0, price: it.price || 0 }); var k = f.lines.length - 1; openSh({ t: 'bfl', k: k, isNew: true }, { qty: '', price: String(it.price || 0) }); },
       onAdd: function (name) { openSh({ t: 'addItem', then: 'bfadd' }, { name: name, unit: 'كيلو', price: '' }); } });
     case 'bfl': {
@@ -7610,18 +7610,21 @@ function itemTotal(id) { return totalQty(id); }
 function aliasList(txt) { var seen = {}; return String(txt || '').split(/[,،\n]/).map(function (x) { return x.trim(); }).filter(function (x) { var k = norm(x); if (!x || seen[k]) return false; seen[k] = 1; return true; }); }
 function packTypes() { var o = ['شوال', 'كرتونة', 'كيس', 'جركن']; S.items.forEach(function (i) { packsOf(i).forEach(function (p) { if (o.indexOf(p.name) < 0) o.push(p.name); }); }); return o; }
 function conds() { var o = ['جاف', 'بارد', 'مجمّد']; S.items.forEach(function (i) { if (i.cond && o.indexOf(i.cond) < 0) o.push(i.cond); }); return o; }
-function itemList(l, remFn) {
+/* o.grp: الأساسيات ثم البهارات بلا نظر للرصيد (تأليف وصفة: الرصيد لا يخصها)؛ o.have: معرّفات الأصناف المضافة فعلًا تأخذ غمامة o.tag (مضاف) */
+function itemList(l, remFn, o) {
+  o = o || {};
   var inL = {}; S.moves.forEach(function (m) { if (m.led === l && m.kind !== 'hist') inL[m.item] = 1; });
   var anyIn = Object.keys(inL).length > 0; /* لا يُكرَّر «غير مسجّل» على كل سطر إن كان المخزن فارغًا */
   /* المتبقي والاستعمال يُحسبان مرة واحدة لكل صنف قبل الترتيب (لا داخل المقارنة) */
   var rm = {}, uc = {}, dl = remFn ? (DLM = {}) : null;
   try { S.items.forEach(function (it) { rm[it.id] = remFn ? remFn(it.id) : E.balance(S, l, it.id); uc[it.id] = usedCount(it.id); }); } finally { if (dl) DLM = null; }
-  var has = function (it) { return rm[it.id] > 0.000001 ? 0 : 1; };
+  var has = function (it) { return o.grp ? 0 : rm[it.id] > 0.000001 ? 0 : 1; };
   /* الموجود رصيده أولًا (أساسيات ثم بهارات، الأكثر استعمالًا أولًا) ثم الصفري والسالب بالترتيب نفسه */
   return S.items.slice().sort(function (x, y) { return (has(x) - has(y)) || ((x.grp === 'spice' ? 1 : 0) - (y.grp === 'spice' ? 1 : 0)) || (uc[y.id] - uc[x.id]); }).map(function (it) {
-    return { id: it.id, name: it.name, alias: it.alias || [], sub: it.unit + (inL[it.id] ? ' · الرصيد ' + fmt(E.balance(S, l, it.id)): ''), tag: '', tagTone: 'mute', rem: rm[it.id] };
+    return { id: it.id, name: it.name, alias: it.alias || [], sub: it.unit + (inL[it.id] ? ' · الرصيد ' + fmt(E.balance(S, l, it.id)): ''), tag: o.have && o.have[it.id] ? (o.tag || 'مضاف') : '', tagTone: 'mute', rem: rm[it.id] };
   });
 }
+function haveOf(arr, key) { var m = {}; (arr || []).forEach(function (x) { m[x[key || 'item']] = 1; }); return m; }
 function newId(prefix, list) { var n = list.length + 1, id; do { id = prefix + n++; } while (E.by(list, id)); return id; }
 /* ضغطة مطوّلة على صف: نافذة إجراءات سريعة (كلها تفتح نوافذ التطبيق المعتادة، ولا شيء يُنفَّذ مباشرة) */
 function qa(title, sub, acts) { openSh({ t: 'qa', title: title, sub: sub, acts: acts }); }
@@ -8076,8 +8079,9 @@ function shDesc() {
     }
     case 'recLine': {
       if (!sh.item) {
-        R = pickOr(itemList('kitchen'), { title: 'إضافة مكوّن للوصفة', sub: 'اختر الصنف أو أضف صنفًا جديدًا', plural: 'الأصناف', then: 'recLine', addLabel: 'إضافة صنف جديد', sel: '',
-          onPick: function (id) { openSh({ t: 'recLine', item: id }, { per: '', fixed: 'no' }); },
+        var rcl = rec(A.rid).lines;
+        R = pickOr(itemList('kitchen', null, { grp: true, have: haveOf(rcl) }), { title: 'إضافة مكوّن للوصفة', sub: 'اختر الصنف أو أضف صنفًا جديدًا', plural: 'الأصناف', then: 'recLine', addLabel: 'إضافة صنف جديد', sel: '',
+          onPick: function (id) { var ex = rcl.filter(function (x) { return x.item === id; })[0]; openSh({ t: 'recLine', item: id }, { per: ex ? String(ex.per) : '', fixed: ex && ex.fixed ? 'yes' : 'no' }); },
           onAdd: function (name) { openSh({ t: 'addItem', then: 'recLine' }, { name: name, unit: 'كيلو', price: '' }); } });
         break;
       }
