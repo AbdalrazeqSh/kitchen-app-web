@@ -1,10 +1,13 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.386';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.387';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
+/* توقيع المطبخ: سطر أخير في كل نص يغادر التطبيق (رسالة، نسخ، مشاركة، نص مرافق لصورة)؛ لا يتكرر إن وُجد في النص */
+var SIG = '🍲 مطبخ عهد';
+function sigAdd(t, one) { t = String(t == null ? '' : t).replace(/\s+$/, ''); return t.indexOf(SIG) >= 0 ? t : (t ? t + (one ? '\n' : '\n\n') : '') + SIG; }
 
 /* ---------- أدوات ---------- */
 function iso(d) { d = d || new Date(); var m = d.getMonth() + 1, dd = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd; }
@@ -429,7 +432,8 @@ window.addEventListener('error', function (ev) { onFail('window', ev.error || ev
 window.addEventListener('unhandledrejection', function (ev) { onFail('promise', ev.reason); });
 UI.onError = function (er) { onFail('handler', er); };
 function errText() { return 'مطبخ عهد ' + VERSION + '\n' + ERRS.map(function (x) { return new Date(x.t).toLocaleString('ar') + ' [' + x.src + '] ' + x.v + '\n' + x.m; }).join('\n---\n'); }
-function copyText(text, okMsg) {
+function copyText(text, okMsg, raw) {
+  if (!raw) text = sigAdd(text);
   var ok = function () { say(okMsg || 'نُسخ'); }, bad = function () { say('تعذّر النسخ'); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, bad);
   else { try { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok(); } catch (e) { bad(); } }
@@ -455,7 +459,7 @@ function safeSheet(sh) {
     case 'errlog': {
       return { title: 'سجل الأخطاء', sub: ERRS.length ? pl(ERRS.length, 'خطأ واحد', 'خطآن', 'أخطاء') : 'لا أخطاء مسجّلة',
         rows: ERRS.map(function (x) { return X({ icon: 'i-lock', icTone: 'info', title: new Date(x.t).toLocaleString('ar') + ' · ' + x.src, sub: String(x.m).split('\n')[0].slice(0, 120) }); }), empty: 'لا أخطاء مسجّلة',
-        ft: { label: 'نسخ السجل لإرساله', ok: ERRS.length > 0, go: function () { copyText(errText(), 'نُسخ السجل، الصقه حيث تشاء'); } },
+        ft: { label: 'نسخ السجل لإرساله', ok: ERRS.length > 0, go: function () { copyText(errText(), 'نُسخ السجل، الصقه حيث تشاء', true); } },
         ft2: ERRS.length ? { label: 'مسح السجل', go: function () { ERRS = []; lss('kitchen_errs', []); render(); } } : null };
     }
   }
@@ -4527,13 +4531,13 @@ function repText(k) { // يُبنى من المستند نفسه: ما يظهر 
   L.push('مطبخ عهد — أُعدّ تلقائيًا من التطبيق'); return L.join('\n');
 }
 function shareReport(k) {
-  var text = repText(k), title = rptName(k);
+  var text = sigAdd(repText(k)), title = rptName(k);
   if (P.Share) P.Share.share({ title: title, text: text, dialogTitle: 'إرسال التقرير' }).catch(function () {});
   else if (navigator.share) navigator.share({ title: title, text: text }).catch(function () {});
   else copyReport(k);
 }
 function copyReport(k) {
-  var text = repText(k), ok = function () { say('نُسخ نص التقرير، الصقه حيث تشاء'); }, bad = function () { say('تعذّر النسخ'); };
+  var text = sigAdd(repText(k)), ok = function () { say('نُسخ نص التقرير، الصقه حيث تشاء'); }, bad = function () { say('تعذّر النسخ'); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, bad);
   else { try { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok(); } catch (e) { bad(); } }
 }
@@ -4596,6 +4600,7 @@ function repSheet(sh) {
 /* ===== 02s-smart.js ===== */
 /* ---------- ابتكارات: قائمة المشتريات، تنبيه السعر والتكرار، ملخص اليوم، كشف الشهر ---------- */
 function shareText(title, text) {
+  text = sigAdd(text);
   if (P.Share) P.Share.share({ title: title, text: text, dialogTitle: title }).catch(function () {});
   else if (navigator.share) navigator.share({ title: title, text: text }).catch(function () {});
   else copyText(text, 'نُسخ النص');
@@ -6411,6 +6416,7 @@ function shareTmpName(name) { var m = /\.([a-z0-9]{2,4})$/i.exec(name || ''); if
 function shareCancelled(er) { return /cancel|dismiss/i.test(String((er && er.message) || er || '')); }
 function shareNative() { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('KitchenShare') && Capacitor.Plugins && Capacitor.Plugins.KitchenShare); } catch (e) { return false; } }
 function deliverFile(name, b64data, mime, title, text) {
+  text = sigAdd(text || title);
   if (shareNative()) { /* إضافة أندرويد: منح إذن القراءة صراحةً فيصل المرفق إلى واتساب وغيره من أول مرة */
     return Capacitor.Plugins.KitchenShare.file({ name: shareTmpName(name), data: b64data, mime: mime, title: title || '', text: text || '' }).catch(function (er) {
       if (shareCancelled(er)) throw er; return deliverFilePlain(name, b64data, mime, title, text); });
@@ -6667,7 +6673,7 @@ function smsText(c, tpl) {
   var cf = smsCfg(), g = c.g;
   var t = String(tpl != null ? tpl : cf.tpl).replace(/\{المخيم\}/g, g.name || '').replace(/\{المندوب\}/g, g.rep || '').replace(/\{الأصناف\}/g, c.dishes).replace(/\{الوقت\}/g, cf.time || '').replace(/\{المكان\}/g, cf.place || '');
   if (!cf.time && !cf.place) t = t.replace(/الاستلام\s*\./g, '');
-  return t.replace(/[ \t]{2,}/g, ' ').replace(/ ([.،])/g, '$1').trim();
+  return sigAdd(t.replace(/[ \t]{2,}/g, ' ').replace(/ ([.،])/g, '$1').trim(), true);
 }
 function smsSent(id) { var s = S.settings.campSent; return !!(s && s.d === today() && s.ids && s.ids[id]); }
 function smsMark(id) { var s = S.settings.campSent; if (!s || s.d !== today()) s = S.settings.campSent = { d: today(), ids: {} }; s.ids[id] = Date.now(); save(); }
@@ -6716,7 +6722,7 @@ function smsSheet(sh) {
 function wsmsRecent() { var c = (S.settings.wSmsRecent = S.settings.wSmsRecent || []); return c; }
 function wsmsDue(w) { var b = w && w.id ? wBal(w) : 0; return b > 0.004 ? money(b) : b < -0.004 ? 'مدفوع زيادة ' + money(-b) : 'خالص'; } /* {المستحق}: رصيد العامل الآن لكل عامل بحسابه؛ يُحسب لحظة الإرسال */
 function wsmsStmt(w) { if (!w || !w.id) return ''; var d = wstDoc(w, wstWeekFrom(), today(), { sum: true, det: true }); return wstText(d); } /* {الكشف}: كشف العامل لهذا الأسبوع نفسه الذي يُرسل واتساب (wstText) */
-function wsmsText(tpl, w) { return String(tpl || '').replace(/\{الكشف\}/g, function () { return wsmsStmt(w); }).replace(/\{المستحق\}/g, wsmsDue(w)).replace(/\{الاسم\}/g, w.name || '').replace(/[ \t]{2,}/g, ' ').trim(); }
+function wsmsText(tpl, w) { return sigAdd(String(tpl || '').replace(/\{الكشف\}/g, function () { return wsmsStmt(w); }).replace(/\{المستحق\}/g, wsmsDue(w)).replace(/\{الاسم\}/g, w.name || '').replace(/[ \t]{2,}/g, ' ').trim(), true); }
 function wsmsSel() { return (fv('sel') || '').split(',').filter(Boolean); }
 function wsmsKeep(tpl) { var r = wsmsRecent().filter(function (x) { return x !== tpl; }); r.unshift(tpl); S.settings.wSmsRecent = r.slice(0, 8); }
 function wsmsSendAll(list, tpl) {
@@ -8642,7 +8648,7 @@ load().then(function () { runMigrations(); return mergeHistory(); }).then(mergeM
   window.__BOOTED = true; try { localStorage.removeItem('kitchen_upd_try'); } catch (e) {} // اكتمل البدء: الحزمة المحدَّثة سليمة
   setTimeout(function () { checkUpdate(); }, 4000);
 }).catch(function (er) { if (window.__UPD && !window.__BOOTED) { try { var u = JSON.parse(localStorage.getItem('kitchen_upd') || 'null'); if (u) localStorage.setItem('kitchen_upd_bad', u.ver); localStorage.removeItem('kitchen_upd'); localStorage.removeItem('kitchen_upd_try'); } catch (e2) {} location.reload(); return; } $('app').textContent = 'تعذّر تحميل البيانات: ' + er.message; });
-window.__kitchen = { fx: { chefCanvas: chefCanvas, chefText: chefText, chefRow: chefRow, chefCompose: chefCompose, startRepeat: startRepeat, saleNote: saleNote, saleFix: saleFix, gwHamPull: gwHamPull, doLinkWorker: doLinkWorker, wrSetRange: wrSetRange, wrRange: wrRange, wrPresets: wrPresets, ownSetRange: ownSetRange, ownRange: ownRange, ownPresets: ownPresets, achSetRange: achSetRange, achRange: achRange, fsMSave: fsMSave, fsMLoad: fsMLoad, wstOpen: wstOpen, E: E, finData: finData, catParts: catParts, payFund: payFund, funds: funds, hasCur: hasCur, today: today, wrData: wrData, ownData: ownData, salesAll: salesAll, doSaleVoid: doSaleVoid, saleOpenNew: saleOpenNew, fmOn: fmOn, openSh: openSh, saleReceive: saleReceive }, ownPdf: function (f, t) { return u8b64(pdfA4Pages(ownCanvas(ownData(f, t), ownOpts()))); }, ownImg: function (f, t, mode) { var o = ownOpts(); if (mode) o.det = mode; return ownCanvas(ownData(f, t), o).toDataURL('image/png'); }, ownTxt: function (f, t) { return ownText(ownData(f, t), ownOpts()); }, fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
+window.__kitchen = { fx: { sigAdd: sigAdd, wsmsText: wsmsText, smsText: smsText, chefCanvas: chefCanvas, chefText: chefText, chefRow: chefRow, chefCompose: chefCompose, startRepeat: startRepeat, saleNote: saleNote, saleFix: saleFix, gwHamPull: gwHamPull, doLinkWorker: doLinkWorker, wrSetRange: wrSetRange, wrRange: wrRange, wrPresets: wrPresets, ownSetRange: ownSetRange, ownRange: ownRange, ownPresets: ownPresets, achSetRange: achSetRange, achRange: achRange, fsMSave: fsMSave, fsMLoad: fsMLoad, wstOpen: wstOpen, E: E, finData: finData, catParts: catParts, payFund: payFund, funds: funds, hasCur: hasCur, today: today, wrData: wrData, ownData: ownData, salesAll: salesAll, doSaleVoid: doSaleVoid, saleOpenNew: saleOpenNew, fmOn: fmOn, openSh: openSh, saleReceive: saleReceive }, ownPdf: function (f, t) { return u8b64(pdfA4Pages(ownCanvas(ownData(f, t), ownOpts()))); }, ownImg: function (f, t, mode) { var o = ownOpts(); if (mode) o.det = mode; return ownCanvas(ownData(f, t), o).toDataURL('image/png'); }, ownTxt: function (f, t) { return ownText(ownData(f, t), ownOpts()); }, fsImg: function (ym) { return finCanvas(ym).toDataURL('image/png'); }, fsTxt: function (ym) { return fsText(ym, fsOpt()); }, wrImg: function (f, t) { var D = wrData(f, t); return wrCanvas(D, wrOpt()).toDataURL('image/png'); }, wrTxt: function (f, t) { return wrText(wrData(f, t), wrOpt()); }, wrPdf: function (f, t) { return pdfA4Pages(wrCanvas(wrData(f, t), wrOpt())).length; }, editBatch: function (id) { startEdit(E.by(S.batches, id)); }, stAllCanvas: function (ym, full) { return stAllCanvas(ym, full); }, stmtCanvas: function (i, ym) { return stmtCanvas(i, ym); }, wfSpec: function (d) { return wfSpec(d); }, eaSpec: function (d) { return eaSpec(d); }, saSpec: function (d) { return saSpec(d); }, saHash: function () { return saHash(); }, pdfFromCanvas: function (c) { return pdfFromCanvas(c); }, pdfA4Pages: function (c) { return pdfA4Pages(c); }, paperCanvas: function (k) { return paperCanvas(k); }, waSpec: function (d) { return waSpec(d); }, supArrive: function (f) { return supArrive(f); }, supSched: function () { return supSched(); }, stmtDetailCanvas: function (i, y) { return stmtDetailCanvas(i, y); }, money: money, repDoc: repDoc, migrateDistTot: migrateDistTot, syncMergeData: syncMergeData, gwOps: gwOps, stockAfter: stockAfter, wstDoc: wstDoc, wstCanvas: wstCanvas, packTxt: packTxt, qtyU: qtyU, packNum: packNum, perTxt: perTxt, planAfter: planAfter, ocrPick: ocrPick, ocrQty: ocrQty, openDLine: openDLine, draftOf: draftOf, ocrLearn: ocrLearn, ocrPrep: ocrPrep, ocrWorker: ocrWorker, ocrRows: ocrRows, planShort: planShort, dLines: dLines, back: goBack, hwBack: onBack, open: open, openSh: openSh, state: function () { return S; }, ui: function () { return A; }, render: render, syncNow: syncNow, save: save, eng: E, fin: { catOf: function (m) { return catOf(m); }, data: function (y) { return finData(y); } }, chefImg: function (id) { return chefCanvas(chefSpecPlan(E.by(S.plans, id))).toDataURL('image/png'); }, chefDocP: function (ids, o) { return chefCompose(ids.map(function (id) { return chefSpecPlan(E.by(S.plans, id)); }), o); }, chefText: function (d) { return chefText(d); }, chefPng: function (d) { return chefCanvas(d).toDataURL('image/png'); }, chefImgR: function (id) { return chefCanvas(chefSpecRec(E.by(S.recipes, id))).toDataURL('image/png'); }, chefImgB: function (id) { return chefCanvas(chefSpecBatch(E.by(S.batches, id), true)).toDataURL('image/png'); } };
 
 /* ===== 06u-update.js ===== */
 /* ---------- التحديث الصامت للواجهة ----------
