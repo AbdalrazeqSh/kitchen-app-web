@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.382';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.383';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -818,13 +818,13 @@ function allPresent() {
 }
 
 /* ---------- الطبخة (مسودة) ---------- */
+/* خطوة + و−: سلّم تصاعدي بالمنطق نفسه كلما كبرت الكمية فلا يُعدّ 253.5 بنصف كيلو (المالك 2026-12-25)؛ [الحد، الخطوة]: الكمية دون الحد تعدّ بخطوته، وعند الحد نفسه يهبط − للخطوة الأدنى */
+var STEP_W = [[0.5, 0.01], [1, 0.1], [5, 0.25], [20, 0.5], [50, 1], [100, 2.5], [250, 5], [500, 10], [1000, 25], [2500, 50], [1e9, 100]];
+var STEP_C = [[50, 1], [200, 5], [1000, 10], [1e9, 50]]; /* وحدات العدّ (علبة، قطعة، كيس...) */
 function stepFor(unit, v, dir) {
-  if (unit !== 'كيلو' && unit !== 'لتر') return 1;
-  var edge = dir < 0;
-  if (edge ? v <= 0.5001 : v < 0.5) return 0.01; /* الكمية الصغيرة (تُعرض بالغرام) تعدّ بخطوة 10 غرام: 0.37، 0.38، 0.39 (المالك 2026-12-06: زنجبيل 0.38 كان يقفز 0.1) */
-  if (edge ? v <= 1.0001 : v < 1) return 0.1;
-  if (edge ? v <= 5.0001 : v < 5) return 0.25;
-  return 0.5;
+  var T = unit === 'كيلو' || unit === 'لتر' ? STEP_W : STEP_C, edge = dir < 0;
+  for (var i = 0; i < T.length; i++) if (edge ? v <= T[i][0] + 0.0001 : v < T[i][0]) return T[i][1]; /* الصغير (دون 0.5) يُعرض بالغرام: 0.37، 0.38، 0.39 (ظ164) */
+  return T[T.length - 1][1];
 }
 /* + و− : أول ضغطة تقرّب الكمية إلى أقرب رقم «سليم» (من مضاعفات الخطوة) في اتجاه الضغط، ثم تعدّ بالخطوة المعتادة (المالك 2026-12-23: 1.37 ← 1.5 ← 1.75) */
 function stepTo(unit, v, dir) {
