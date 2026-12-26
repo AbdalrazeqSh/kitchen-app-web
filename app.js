@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.389';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.390';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2215,6 +2215,94 @@ function menuSheet(sh) {
   var u = menuPgUrl(sh.n);
   return { title: sh.title || 'الصفحة الأصلية', sub: 'المنيو الموحد · ديسمبر 2026', fields: [fPhotoView(u, true, true)],
     ft: { label: 'مشاركة', ok: true, go: function () { fetch(u).then(function (r) { return r.blob(); }).then(function (bl) { var fr = new FileReader(); fr.onload = function () { deliverFile(fnName(['صفحة', sh.title || '', 'المنيو'], 'jpg'), String(fr.result).split(',')[1], 'image/jpeg', sh.title || 'الصفحة الأصلية'); }; fr.readAsDataURL(bl); }).catch(function () { say('تعذّر تحميل الصفحة: تحتاج اتصالًا بالإنترنت أول مرة'); }); } } };
+}
+
+/* ===== 02i2-itemst.js ===== */
+/* كشف الصنف (المالك 2026-12-26): تاريخ صنف واحد للمشاركة، بالأيام (دخل وخرج مجمّعان برقم) أو مع أسماء الطبخات أو كل حركة، لفترة أو لطبخة محددة؛ المصدر سجل الحركات نفسه بلا تخزين جديد */
+function itstTg(k, d) { var v = fv(k); return v === '' ? d : v === '1'; }
+function itstOpts() {
+  var sp = fv('sp') || '30';
+  return { sp: sp, sf: fv('sf') || '', st: fv('st') || '', sm: fv('sm') || 'd', sb: fv('sb') || '', ci: itstTg('ci', true), co: itstTg('co', true), cb: itstTg('cb', true), cs: itstTg('cs', true), ce: itstTg('ce', false), cp: itstTg('cp', false) };
+}
+function itstAuto() { var o = itstOpts(), n = { sp: o.sp, sm: o.sm, ci: o.ci ? '1' : '0', co: o.co ? '1' : '0', cb: o.cb ? '1' : '0', cs: o.cs ? '1' : '0', ce: o.ce ? '1' : '0', cp: o.cp ? '1' : '0' }; if (JSON.stringify(n) !== JSON.stringify(S.settings.itst || {})) { S.settings.itst = n; save(); } }
+function itstRange(o) {
+  var to = today(), from;
+  if (o.sp === 'r') { from = o.sf || ''; to = o.st || to; } else if (o.sp === '7') from = iso(new Date(Date.now() - 6 * 864e5)); else if (o.sp === 'm') from = to.slice(0, 8) + '01'; else from = iso(new Date(Date.now() - 29 * 864e5));
+  return { from: from, to: to };
+}
+function itstMoves(it, l) {
+  var list = mvGroup(S.moves.filter(function (m) { return m.led === l && m.item === it.id; }).sort(function (a, b) { return a.date === b.date ? b.ts - a.ts : (a.date < b.date ? 1 : -1); })), run = E.balance(S, l, it.id);
+  return list.map(function (m) { var o = Object.assign({}, m, { bal: run }); run = r3(run - m.q); return o; });
+}
+function itstLabel(m) { return isRet(m) ? 'إرجاع' : (m.kind === 'batch' ? 'طبخة · ' + (m.note || '') : (KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' && m.kind !== 'issue' ? ' · ' + m.note : '')); }
+function itstBatches(it, l) { var r = []; itstMoves(it, l).forEach(function (m) { if (m.kind === 'batch' && m.note && r.indexOf(m.note) < 0) r.push(m.note); }); return r; }
+function itstData(it, l, o) {
+  var all = itstMoves(it, l), R = itstRange(o), balAt = function (pred) { var f = all.filter(pred)[0]; return f ? f.bal : 0; };
+  var pm = all.filter(function (m) { return (!R.from || m.date >= R.from) && m.date <= R.to; });
+  if (o.sb) pm = pm.filter(function (m) { return m.kind === 'batch' && m.note === o.sb; });
+  var pin = 0, pout = 0; pm.forEach(function (m) { if (m.q > 0) pin = r3(pin + m.q); else pout = r3(pout - m.q); });
+  var open = pm.length && !o.sb ? r3(pm[pm.length - 1].bal - pm[pm.length - 1].q) : balAt(function (m) { return R.from && m.date < R.from; }), close = balAt(function (m) { return m.date <= R.to; });
+  var asc = pm.slice().reverse(), rows = [];
+  if (o.sm === 'm') asc.forEach(function (m) { rows.push({ d: m.date, t: itstLabel(m), i: m.q > 0 ? m.q : 0, o: m.q < 0 ? -m.q : 0, b: m.bal }); });
+  else {
+    var byD = {}, ds = []; asc.forEach(function (m) { if (!byD[m.date]) { byD[m.date] = { d: m.date, i: 0, o: 0, b: m.bal, parts: {}, po: [] }; ds.push(m.date); } var g = byD[m.date]; if (m.q > 0) g.i = r3(g.i + m.q); else g.o = r3(g.o - m.q); g.b = m.bal; var lb = m.kind === 'batch' ? (m.note || 'طبخة') : isRet(m) ? 'إرجاع' : (KIND[m.kind] || m.kind); g.parts[lb] = r3((g.parts[lb] || 0) + Math.abs(m.q)); });
+    if (o.ce && !o.sb) { var from = R.from || (ds[0] || R.to), cur = from, last = open, n = 0; while (cur <= R.to && n++ < 400) { if (!byD[cur]) byD[cur] = { d: cur, i: 0, o: 0, b: last, parts: {} }; last = byD[cur].b; var dt = new Date(cur + 'T12:00:00'); dt.setDate(dt.getDate() + 1); cur = iso(dt); } ds = Object.keys(byD).sort(); }
+    ds.forEach(function (d) { var g = byD[d]; rows.push({ d: d, i: g.i, o: g.o, b: g.b, sub: o.sm === 'b' ? Object.keys(g.parts).map(function (k) { return k + ' ' + fmt(g.parts[k]); }).join(' · ') : '' }); });
+  }
+  return { rows: rows, R: R, open: open, close: close, pin: pin, pout: pout, n: pm.length };
+}
+function itstLabelR(D) { return D.R.from ? 'من ' + dshow(D.R.from) + ' إلى ' + dshow(D.R.to) : 'حتى ' + dshow(D.R.to); }
+function itstText(it, D, o) {
+  var u = ' ' + it.unit, L = ['كشف ' + it.name, itstLabelR(D) + (o.sb ? ' · طبخة ' + o.sb : '')];
+  if (o.cs) L.push('', o.sb ? 'خرج للطبخة: ' + fmt(D.pout) + u : 'أول الفترة ' + fmt(D.open) + u + ' + دخل ' + fmt(D.pin) + ' − خرج ' + fmt(D.pout) + ' = آخر الفترة ' + fmt(D.close) + u);
+  L.push(''); D.rows.forEach(function (r) { var p = [dshow(r.d) + (r.t ? ' ' + r.t : '')]; if (o.ci && r.i) p.push('دخل ' + fmt(r.i)); if (o.co && r.o) p.push('خرج ' + fmt(r.o)); if (o.cb && !o.sb) p.push('الرصيد ' + fmt(r.b)); L.push(p.join(' · ') + (r.sub ? ' (' + r.sub + ')' : '')); });
+  return L.join('\n');
+}
+function itstCanvas(it, D, o) {
+  var W = 840, PAD = 40, F = "'IBM Plex Sans Arabic', sans-serif", lab = o.sm === 'm', nc = [];
+  if (o.ci) nc.push(['دخل', 'i']); if (o.co) nc.push(['خرج', 'o']); if (o.cb && !o.sb) nc.push(['الرصيد', 'b']);
+  var NW = 140, LW = lab ? 200 : 0, DW = Math.max(150, W - 2 * PAD - nc.length * NW - LW), u = it.unit, any = function (r) { return !!(r.sub || (o.cp && packTxt(it, r.b))); };
+  var H = 150 + (o.cs ? 170 : 20) + 56 + D.rows.reduce(function (a, r) { return a + 54 + (any(r) ? 28 : 0); }, 0) + 70, c = document.createElement('canvas'); c.width = W; c.height = H;
+  var x = c.getContext('2d'); x.direction = 'rtl'; x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#14563A'; x.fillRect(0, 0, W, 150); x.fillStyle = '#FFFFFF'; x.textAlign = 'right'; x.font = '700 40px ' + F; x.fillText(it.name, W - PAD, 66); x.font = '500 24px ' + F; x.fillText(itstLabelR(D) + (o.sb ? ' · ' + o.sb : '') + ' · ' + u, W - PAD, 110);
+  x.textAlign = 'left'; x.font = '500 22px ' + F; x.fillText('كشف صنف', PAD, 66);
+  var y = 150 + 20;
+  if (o.cs) {
+    var bx = o.sb ? [['خرج للطبخة', D.pout]] : [['آخر الفترة', D.close], ['خرج', D.pout], ['دخل', D.pin], ['أول الفترة', D.open]], bw = (W - 2 * PAD - (bx.length - 1) * 12) / bx.length;
+    bx.forEach(function (b, i) { var X0 = W - PAD - bw - i * (bw + 12); x.fillStyle = '#E4EFE8'; x.fillRect(X0, y, bw, 120); x.fillStyle = '#14563A'; x.textAlign = 'center'; x.font = '700 40px ' + F; x.fillText(fmt(b[1]), X0 + bw / 2, y + 60); x.font = '500 22px ' + F; x.fillText(b[0], X0 + bw / 2, y + 98); });
+    y += 150;
+  }
+  var cx = function (i) { return PAD + NW * (nc.length - 1 - i) + NW / 2; };
+  x.fillStyle = '#F1F3F0'; x.fillRect(PAD, y, W - 2 * PAD, 46); x.fillStyle = '#5B6660'; x.font = '600 22px ' + F; x.textAlign = 'right'; x.fillText('التاريخ', W - PAD - 6, y + 31); if (lab) x.fillText('البيان', W - PAD - DW - 6, y + 31); x.textAlign = 'center'; nc.forEach(function (n, i) { x.fillText(n[0], cx(i), y + 31); }); y += 56;
+  D.rows.forEach(function (r) {
+    x.fillStyle = '#1B2421'; x.textAlign = 'right'; x.font = '500 25px ' + F; x.fillText(dshow(r.d), W - PAD - 6, y + 34);
+    if (lab) { x.font = '500 22px ' + F; var tt = r.t || '', mw = LW - 12; while (tt.length > 2 && x.measureText(tt).width > mw) tt = tt.slice(0, -2); if (tt !== r.t) tt += '…'; x.fillText(tt, W - PAD - DW - 6, y + 34); }
+    x.textAlign = 'center'; nc.forEach(function (n, i) { var v = r[n[1]]; x.font = '600 25px ' + F; x.fillStyle = n[1] === 'i' ? '#14563A' : n[1] === 'o' ? '#B3261E' : (v < 0 ? '#B3261E' : '#1B2421'); if (v || n[1] === 'b') { x.fillText(fmt(v), cx(i), y + 34); if (n[1] === 'b' && o.cp && packTxt(it, v)) { x.fillStyle = '#8A948E'; x.font = '500 17px ' + F; x.fillText(packTxt(it, v), cx(i), y + 58); } } else { x.fillStyle = '#B5BDB8'; x.fillText('—', cx(i), y + 34); } });
+    var h = 54; if (r.sub) { x.fillStyle = '#8A948E'; x.textAlign = 'right'; x.font = '500 19px ' + F; var s = r.sub, sw = W - 2 * PAD - nc.length * NW - 12; while (s.length > 4 && x.measureText(s).width > sw) s = s.slice(0, -2); if (s !== r.sub) s += '…'; x.fillText(s, W - PAD - 6, y + 58); }
+    if (any(r)) h += 28; x.fillStyle = '#EEF0EC'; x.fillRect(PAD, y + h - 1, W - 2 * PAD, 1); y += h;
+  });
+  if (!D.rows.length) { x.fillStyle = '#8A948E'; x.textAlign = 'center'; x.font = '500 24px ' + F; x.fillText('لا حركات في الفترة', W / 2, y + 34); }
+  x.fillStyle = '#8A948E'; x.textAlign = 'center'; x.font = '500 20px ' + F; x.fillText('مطبخ عهد', W / 2, H - 26);
+  return c;
+}
+function itemStOpen(it, l) { var s = S.settings.itst || {}, ip = fv('ip'); openSh({ t: 'itst', id: it.id, led: l }, { sp: ip || s.sp || '30', sf: fv('ifrom'), st: fv('ito'), sm: s.sm || 'd', ci: s.ci || '', co: s.co || '', cb: s.cb || '', cs: s.cs || '', ce: s.ce || '', cp: s.cp || '', sb: '' }); }
+function itemStSheet(sh) {
+  if (sh.t !== 'itst') return null;
+  var it = item(sh.id), l = sh.led, o = itstOpts(); itstAuto();
+  var D = itstData(it, l, o), cv = itstCanvas(it, D, o), url = cv.toDataURL('image/png'), nm = fnName(['كشف', it.name, D.R.from, D.R.to], ''), ttl = 'كشف ' + it.name;
+  var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); }, tgI = function (k, d, lb) { return { label: lb, tog: function () { return itstTg(k, d); }, set: function (v) { A.form[k] = v ? '1' : '0'; } }; };
+  var bn = itstBatches(it, l);
+  var fl = [fPhotoView(url, true, true), fDD('sp', 'الفترة', [['7', 'آخر 7 أيام'], ['30', 'آخر 30 يومًا'], ['m', 'هذا الشهر'], ['r', 'من تاريخ إلى تاريخ']])];
+  if (o.sp === 'r') { fl.push(fDate('sf', 'من', '', today())); fl.push(fDate('st', 'إلى', '', today())); }
+  fl.push(fDD('sm', 'الشكل', [['d', 'بالتاريخ فقط'], ['b', 'بالتاريخ مع الطبخات'], ['m', 'كل حركة بسطرها']]));
+  if (bn.length) fl.push(fDD('sb', 'طبخة محددة', [['', 'كل الحركات']].concat(bn.map(function (n) { return [n, n]; }))));
+  fl.push(fStateGrid([tgI('cs', true, 'الملخص'), tgI('ci', true, 'عمود الدخل'), tgI('co', true, 'عمود الخرج'), tgI('cb', true, 'عمود الرصيد'), tgI('ce', false, 'أيام بلا حركة'), tgI('cp', false, 'التعبئة')], [['1', 'مفعّل'], ['0', 'مطفأ']]));
+  return { title: 'كشف ' + it.name, fields: fl,
+    acts: [X({ title: 'ملف PDF', icon: 'i-doc', go: function () { deliverFile(nm + '.pdf', u8b64(pdfFromCanvas(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+      X({ title: 'طباعة', icon: 'i-print', go: function () { deliverFile(nm + '-للطباعة.pdf', u8b64(pdfA4Pages(cv)), 'application/pdf', ttl, '').catch(fail); } }),
+      X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { saveFile(nm + '.png', url.split(',')[1], 'image/png', ttl).then(function (r) { say(savedMsg(r, 'الصورة')); }, function () { say('تعذّر حفظ الصورة'); }); } }),
+      X({ title: 'نسخ النص', icon: 'i-list', go: function () { copyText(itstText(it, D, o), 'نُسخ'); } })],
+    ft: { label: 'مشاركة الكشف', ok: true, go: function () { deliverFile(nm + '.png', url.split(',')[1], 'image/png', ttl, '').catch(fail); } } };
 }
 
 /* ===== 02k-tasks.js ===== */
@@ -7874,7 +7962,7 @@ function shDesc() {
       R = { title: it.name, sub: 'آخر سعر ' + money(it.price || 0) + ' للـ' + it.unit + (st.rank < 3 ? ' · ' + st.t : ''),
         rows: info.concat(psum ? [X({ title: 'آخر الفترة', sub: 'أول ' + fmt(psum.open) + ' + دخل ' + fmt(psum.pin) + ' − خرج ' + fmt(psum.pout), end: fmt(psum.close) + ' ' + it.unit, total: true })] : [], mv.map(function (m) { var mgo = moveGo(m, it); return phRow({ title: (isRet(m) ? 'إرجاع' : KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' && !(isRet(m) && m.note === 'إرجاع') ? ' · ' + m.note : ''), sub: (m.date === td0 ? 'اليوم' : dlabel(m.date)) + ' · الرصيد ' + fmt(m.bal) + (m.bal < 0 ? ' · سالب' : ''), subFine: packTxt(it, Math.abs(m.q)), rbg: m.date === td0 ? '#ECEFF7' : undefined, tag: (m.q > 0 ? 'دخل ' : 'خرج ') + fmt(Math.abs(m.q)) + ' ' + it.unit, tagTone: m.q > 0 ? 'ok' : 'bad', go: mgo, chev: !!mgo }, m, it.name + ' · ' + dlabel(m.date)); }), mvAll.length > mv.length ? [moreRow(Math.min(15, mvAll.length - mv.length) + ' أقدم', function () { fset('ipn', String(mv.length + 15)); })] : (mv.length > 8 && !mvP.length ? [] : []), cfg), empty: '',
         fields: [fDD('ip', 'الفترة', [['', 'الأحدث'], ['7', 'آخر 7 أيام'], ['30', 'آخر 30 يومًا'], ['m', 'هذا الشهر'], ['r', 'من تاريخ إلى تاريخ']]), fChips('idr', 'الحركة', [['', 'الكل'], ['in', 'دخل'], ['out', 'خرج']])].concat(ip === 'r' ? [fDate('ifrom', 'من', '', today()), fDate('ito', 'إلى', '', today())] : []).map(function (f) { f.ord = '-1'; return f; }), actsOrd: '-2',
-        acts: [X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'adjust', item: it.id }, { led: l, how: 'amt', why: '', unitMode: 'base', qty: '', note: '', day: '0', dtxt: '' }); } }), X({ title: 'صرف', icon: 'i-box', go: function () { openSh({ t: 'issue', item: it.id }, { led: l, qty: '', why: '' }); } }), X({ title: 'إرجاع', icon: 'i-plus', go: function () { openSh({ t: 'return', item: it.id, led: l }, { led: l, qty: '', why: '' }); } })],
+        acts: [X({ title: 'كشف', icon: 'i-ledger', go: function () { itemStOpen(it, l); } }), X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'adjust', item: it.id }, { led: l, how: 'amt', why: '', unitMode: 'base', qty: '', note: '', day: '0', dtxt: '' }); } }), X({ title: 'صرف', icon: 'i-box', go: function () { openSh({ t: 'issue', item: it.id }, { led: l, qty: '', why: '' }); } }), X({ title: 'إرجاع', icon: 'i-plus', go: function () { openSh({ t: 'return', item: it.id, led: l }, { led: l, qty: '', why: '' }); } })],
         ft: { label: 'استلام ' + it.name, ok: true, go: function () { openSh({ t: 'recv', item: it.id }, { led: l, unitMode: 'base', qty: '', price: '' }); } },
         ft2: { label: 'تعديل البيانات', go: function () { openItemEdit(it); } } };
       break;
@@ -8274,7 +8362,7 @@ function shDesc() {
       break;
     }
     case 'search': R = searchSheet(); break;
-    default: R = ordSheet(sh) || saleSheet(sh) || moneySheet(sh) || ownSheet(sh) || achSheet(sh) || wrSheet(sh) || orderSheet(sh) || daySheet(sh) || assetSheet(sh) || adminSheet(sh) || calSheet(sh) || padSheet(sh) || tkSheet(sh) || repSheet(sh) || safeSheet(sh) || photoSheet(sh) || gwSheet(sh) || wsmsSheet(sh) || imgSheet(sh) || menuSheet(sh) || initSheet(sh) || fixSheet(sh) || finSheet(sh) || kdetSheet(sh) || smartSheet(sh) || wstSheet(sh) || batchxSheet(sh) || extSheet(sh) || syncSheet(sh) || smsSheet(sh) || smsxSheet(sh) || { title: '' };
+    default: R = ordSheet(sh) || itemStSheet(sh) || saleSheet(sh) || moneySheet(sh) || ownSheet(sh) || achSheet(sh) || wrSheet(sh) || orderSheet(sh) || daySheet(sh) || assetSheet(sh) || adminSheet(sh) || calSheet(sh) || padSheet(sh) || tkSheet(sh) || repSheet(sh) || safeSheet(sh) || photoSheet(sh) || gwSheet(sh) || wsmsSheet(sh) || imgSheet(sh) || menuSheet(sh) || initSheet(sh) || fixSheet(sh) || finSheet(sh) || kdetSheet(sh) || smartSheet(sh) || wstSheet(sh) || batchxSheet(sh) || extSheet(sh) || syncSheet(sh) || smsSheet(sh) || smsxSheet(sh) || { title: '' };
   }
   return R;
 }
