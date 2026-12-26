@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.392';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.393';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -608,6 +608,14 @@ function inlineF(f) { f.fd = 'row'; f.ai = 'center'; f.gp = '12px'; f.lf = '1'; 
 /* حقل تاريخ بمنتقي تقويم النظام (القيمة yyyy-mm-dd). lo/hi اختياريان: أدنى وأعلى تاريخ مسموح */
 /* حقل التاريخ: الظاهر نص عربي بحروفه («الأربعاء 23 ديسمبر 2026») بشكل حقل القائمة بعرض كامل، ومنتقي النظام شفاف فوقه يفتح بالضغط (المالك 2026-12-23: التاريخ الرقمي الأمريكي يخالف بقية الحقول) */
 function fDate(k, label, lo, hi, hint) { var dv = fv(k), ok = /^\d{4}-\d\d-\d\d$/.test(dv || ''), f = fText(k, label, '', 'text', hint || ''); f.isGrow = false; f.isText = true; f.itype = 'date'; f.min = lo || ''; f.max = hi || ''; f.dShow = true; f.dTxt = ok ? dlong(dv) : 'اختر التاريخ'; f.iop = '0'; f.ih = '48px'; f.fd = 'column'; f.ai = 'stretch'; f.gp = '6px'; f.lf = 'none'; f.cw = '100%'; return f; }
+/* من/إلى في سطر واحد بخانتين متجاورتين («من [تاريخ] إلى [تاريخ]») بدل حقلين بعرض كامل وعنوانين؛ كل فترة حرة تمرّ منه (المالك 2026-12-26: «المفروض سطر واحد، أبسط من كده») */
+function fRange(k1, k2, hi) {
+  var f = fText(k1, '', '', 'text', ''), ok = function (v) { return /^\d{4}-\d\d-\d\d$/.test(v || ''); }, v1 = fv(k1), v2 = fv(k2);
+  f.isText = false; f.isGrow = false; f.isRange = true; f.lbd = 'none'; f.lf = '0'; f.fd = 'row'; f.ai = 'center'; f.gp = '0'; f.cw = '100%';
+  f.rl1 = 'من'; f.rl2 = 'إلى'; f.rv1 = ok(v1) ? v1 : ''; f.rv2 = ok(v2) ? v2 : ''; f.rt1 = ok(v1) ? dshow(v1) : 'التاريخ'; f.rt2 = ok(v2) ? dshow(v2) : 'التاريخ'; f.rmin = ''; f.rmax = hi || '';
+  f.ri1 = function (e) { fset(k1, e && e.target ? e.target.value : e); }; f.ri2 = function (e) { fset(k2, e && e.target ? e.target.value : e); };
+  return f;
+}
 /* حقل نص متعدد الأسطر (للصق نص طويل): بنفس شكل حقل النص */
 function fArea(k, label, ph, hint) { var f = fText(k, label, ph, 'text', hint); f.isText = false; f.isGrow = false; f.isArea = true; return f; }
 function fTime(k, label, hint) { var f = fText(k, label, '', 'text', hint); f.isGrow = false; f.isText = true; f.itype = 'time'; return inlineF(f); }
@@ -629,6 +637,7 @@ function fSelect(k, label, opts, sel, closedLabel) {
   return f; /* قائمة منسدلة حقيقية تطفو فوق الصفحة ولا تدفع ما تحتها (المالك 2026-11-18) */
 }
 function fChips(k, label, opts, hint, raw) {
+  if (k === 'unitMode' && opts.length < 2) { var h = fText(k, '', '', 'text', ''); h.hide = true; return h; } /* خيار واحد لا يُختار: لا حقل «الوحدة» وفيها «كيلو» وحدها (المالك 2026-12-26) */
   /* أكثر من 4 خيارات = قائمة منسدلة بسطر واحد لا شبكة رقائق تأخذ مساحة (المالك 2026-11-28: «ما بدي تكون بتاخد مساحات») */
   if (!raw && opts.length > 4) { var z0 = fv(k) == null || fv(k) === ''; return fSelect(k, label, opts, z0 ? '' : fv(k), z0 ? 'اختر…' : undefined); }
   var cur = fv(k), short = opts.length <= 3 && opts.reduce(function (a, o) { return a + String(o[1]).length; }, 0) <= 20 && label.length <= 16, f;
@@ -2293,7 +2302,7 @@ function itemStSheet(sh) {
   var fail = function (er) { if (!/cancel|dismiss/i.test(String((er && er.message) || er))) say('تعذّر فتح المشاركة'); }, tgI = function (k, d, lb) { return { label: lb, tog: function () { return itstTg(k, d); }, set: function (v) { A.form[k] = v ? '1' : '0'; } }; };
   var bn = itstBatches(it, l);
   var fl = [fPhotoView(url, true, true), fDD('sp', 'الفترة', [['7', 'آخر 7 أيام'], ['30', 'آخر 30 يومًا'], ['m', 'هذا الشهر'], ['r', 'من تاريخ إلى تاريخ']])];
-  if (o.sp === 'r') { fl.push(fDate('sf', 'من', '', today())); fl.push(fDate('st', 'إلى', '', today())); }
+  if (o.sp === 'r') { fl.push(fRange('sf', 'st', today())); }
   fl.push(fDD('sm', 'الشكل', [['d', 'بالتاريخ فقط'], ['b', 'بالتاريخ مع الطبخات'], ['m', 'كل حركة بسطرها']]));
   if (bn.length) fl.push(fDD('sb', 'طبخة محددة', [['', 'كل الحركات']].concat(bn.map(function (n) { return [n, n]; }))));
   fl.push(fStateGrid([tgI('cs', true, 'الملخص'), tgI('ci', true, 'عمود الدخل'), tgI('co', true, 'عمود الخرج'), tgI('cb', true, 'عمود الرصيد'), tgI('ce', false, 'أيام بلا حركة'), tgI('cp', false, 'التعبئة')], [['1', 'مفعّل'], ['0', 'مطفأ']]));
@@ -5812,7 +5821,7 @@ function ownSheet(sh) {
   if (!fv('ord')) A.form.ord = o.ord.join(','); if (!fv('sz')) A.form.sz = o.sz;
   ownAuto(); if (R.from !== A.ofrom || R.to !== A.oto) { A.ofrom = R.from; A.oto = R.to; rngSave('own', R.from, R.to, ownPresets()); } /* الفترة والخيارات تُحفظ مع كل تغيير لا عند ضغط زر */
   var catItems = function (t, gs) { return gs.length ? [t].concat(gs.map(function (g) { return { label: catName(g.c), tog: function () { return !ownHc(g.c); }, set: function (on) { ownSetHc(g.c, on); } }; })) : []; };
-  var fl = [fPhotoView(url, true, true), fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today()), fSeg('sz', 'حجم الخط والجدول', [['s', 'صغير'], ['m', 'وسط'], ['l', 'كبير']]),
+  var fl = [fPhotoView(url, true, true), fRange('from', 'to', today()), fSeg('sz', 'حجم الخط والجدول', [['s', 'صغير'], ['m', 'وسط'], ['l', 'كبير']]),
     fStateGrid(['الجداول', ['mv', 'الحركات'], ['bal', 'الأرصدة'], ['cat', 'حسب النوع'], 'أعمدة الحركات', ['acc', 'الحساب'], ['memo', 'الملاحظة'], ['rb', 'الرصيد'], ['xf', 'التحويل والجرد'], 'حسب النوع', ['ins', 'قسم الوارد'], ['outs', 'قسم المصروفات']].concat(catItems('تصنيفات الوارد', D.ins), catItems('تصنيفات المصروفات', D.outs)), [['1', 'ظاهر'], ['0', 'مخفي']]),
     fOwnOrd(o)
   ];
@@ -5999,7 +6008,7 @@ function achCanvas(D) {
 function achSheet(sh) {
   if (sh.t === 'achp') {
     var f0 = fv('from') || achRange().from, t0 = fv('to') || achRange().to;
-    return { title: 'فترة محددة', fields: [fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today())], ft: { label: 'عرض', ok: f0 <= t0 && t0 <= today(), go: function () { shut(); achSetRange(f0, t0); } } };
+    return { title: 'فترة محددة', fields: [fRange('from', 'to', today())], ft: { label: 'عرض', ok: f0 <= t0 && t0 <= today(), go: function () { shut(); achSetRange(f0, t0); } } };
   }
   if (sh.t === 'achm') {
     var m = parseFloat(fv('m'));
@@ -6369,7 +6378,7 @@ function pgWrep() {
 function wrSheet(sh) {
   if (sh.t === 'wrp') {
     var f0 = fv('from') || wrRange().from, t0 = fv('to') || wrRange().to;
-    return { title: 'فترة محددة', fields: [fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today())], ft: { label: 'عرض', ok: f0 <= t0 && t0 <= today(), go: function () { shut(); wrSetRange(f0, t0); } } };
+    return { title: 'فترة محددة', fields: [fRange('from', 'to', today())], ft: { label: 'عرض', ok: f0 <= t0 && t0 <= today(), go: function () { shut(); wrSetRange(f0, t0); } } };
   }
   if (sh.t === 'wrn') {
     var Rn = wrRange(), kn = wrMeetKey(Rn.from, Rn.to), st0 = S.settings.wrNote = S.settings.wrNote || {}, cn = st0[kn] = st0[kn] || {};
@@ -6746,7 +6755,7 @@ function wstSheet(sh) {
   var w = wk(sh.wid); if (!fv('from')) A.form.from = wstWeekFrom(); if (!fv('to')) A.form.to = today(); if (!fv('sum')) A.form.sum = '0'; if (!fv('det')) A.form.det = '1';
   var o = wstOpts(), d = wstDoc(w, o.from, o.to, o); wstAuto(o);
   return { title: 'كشف ' + w.name, sub: 'اختر الفترة وما يظهر في الكشف',
-    fields: [fPhotoView(wstCanvas(d).toDataURL('image/png'), true, true), fDate('from', 'من يوم', '', today()), fDate('to', 'إلى يوم', '', today()), fArea('note', 'ملاحظة', ''),
+    fields: [fPhotoView(wstCanvas(d).toDataURL('image/png'), true, true), fRange('from', 'to', today()), fArea('note', 'ملاحظة', ''),
       fStateGrid(['ما يظهر في الكشف', ['sum', 'ملخص الإجماليات في الأعلى'], ['det', 'حركات المكافآت والخصومات بتواريخها']], [['1', 'إظهار'], ['0', 'إخفاء']])],
     acts: [X({ title: 'تنزيل صورة', icon: 'i-download', go: function () { wstSend(w, o, 'png'); } }), X({ title: 'تنزيل PDF', icon: 'i-download', go: function () { wstSend(w, o, 'pdf'); } }), X({ title: 'نسخ النص', icon: 'i-list', go: function () { wstSend(w, o, 'txt'); } })],
     ft: { label: 'مشاركة', ok: true, go: function () { shut(); wstSend(w, o, 'share'); } } };
@@ -8725,7 +8734,7 @@ function shell() {
     shCd1: f.cols && f.cols[1] ? 'block' : 'none', shCd2: f.cols && f.cols[2] ? 'block' : 'none', shCd3: f.cols && f.cols[3] ? 'block' : 'none', shHasCols: !!f.cols, shCol0: f.cols ? f.cols[0] : '', shCol1: f.cols ? f.cols[1] : '', shCol2: f.cols ? f.cols[2] : '', shCol3: f.cols ? f.cols[3] : '', shOrdA: f.actsOrd || '0', shHasActs: !!(f.acts && f.acts.length), shActs: f.acts || [], shActsCols: (function () { var n = (f.acts || []).length; return n === 6 ? 'repeat(3,1fr)' : n >= 7 ? 'repeat(4,1fr)' : 'repeat(auto-fit,minmax(58px,1fr))'; })(),
     shRows: f.rows || [], shHasRows: !!(f.rows && f.rows.length), shHasEmpty: !!f.empty && !(f.rows && f.rows.length), shEmpty: f.empty || '',
     shHasDup: !!f.dup, shDup: f.dup || '', shHasAdd: !!f.add, shAddLabel: f.add ? String(f.add.label).replace(/^\+\s*/, '') : '', shAddGo: f.add ? f.add.go : noop, shHasAdd2: !!f.add2, shAdd2Label: f.add2 ? f.add2.label : '', shAdd2Go: f.add2 ? f.add2.go : noop,
-    shFields: (f.fields || []).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } var y = Object.assign({ ih: '44px', ipx: '14px', capFs: '13px', capTa: 'start', sideMax: 'none', chr: '12px', ord: '0', sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasChk: false, chkGo: noop, chkBd: '#B5BDB8', chkBg: '#fff', chkOp: 0, lbGo: noop, lbMin: '0', lbFs: '13px', lbCur: 'default', lbDec: 'none', mb: '0', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); if (y.isChips && !y.ccols) { y.ccols = UI.chipCols(y.chips.map(function (c) { return c.label; }), y.fd === 'row' ? 62 : 0); } return y; }),
+    shFields: (f.fields || []).filter(function (x) { return !x.hide; }).map(function (x) { if (tn && x.retone) x.retone(f.tone); if (x.money && tn) { x.ibg = tn.fieldBg; x.ibd = tn.line; x.ifc = tn.text; } var y = Object.assign({ ih: '44px', ipx: '14px', capFs: '13px', capTa: 'start', sideMax: 'none', chr: '12px', ord: '0', sideDir: 'rtl', sideMode: 'text', sideFs: '15px', sideTa: 'start', isDD: false, ddOpen: false, ddLabel: '', ddOpts: [], ddToggle: noop, lbd: 'block', chh: '44px', chmw: '56px', chp: '0 14px', chfs: '14px', ibg: '#fff', ibd: 'rgba(27,36,33,.22)', ifs: '16px', ifw: '400', ifc: '#1B2421', hasCap: false, cap1: '', cap2: '', hasSide: false, sideV: '', sideIn: noop, sidePh: '', did: '', hasChk: false, chkGo: noop, chkBd: '#B5BDB8', chkBg: '#fff', chkOp: 0, lbGo: noop, lbMin: '0', lbFs: '13px', lbCur: 'default', lbDec: 'none', mb: '0', hasDrag: false, hasRm: false, rm: noop, fd: 'column', ai: 'stretch', gp: '6px', lf: 'none', cw: '100%', dir: 'rtl', ta: 'start', isCalc: false, opAdd: noop, opSub: noop, opMul: noop, opDiv: noop, opEq: noop, keep: noop, onKey: noop, isPhoto: false, phEmpty: false, phMenu: false, phOn: false, phSrc: '', phOpen: noop, phCam: noop, phFile: noop, phDel: noop, phCancel: noop }, x); if (y.isChips && !y.ccols) { y.ccols = UI.chipCols(y.chips.map(function (c) { return c.label; }), y.fd === 'row' ? 62 : 0); } return y; }),
     shHasBusy: !!f.busy, shBusyText: f.busy ? f.busy.text : '', shBusyW: f.busy && f.busy.pct >= 0 ? Math.max(4, Math.round(f.busy.pct * 100)) + '%' : '40%', shBusyAnim: f.busy && f.busy.pct >= 0 ? 'none' : 'kind 1.3s ease-in-out infinite', shBusyHint: f.busy ? f.busy.hint || '' : '',
     shHasNote: !!nt, shNote: nt ? nt.text : '', shNoteBg: ntn[0], shNoteFg: ntn[1],
     shHasFooter: !!sft, shFtLabel: sft ? sft.label : '', shFtDisabled: sft ? !sft.ok : false, shFtBg: sft && sft.ok ? (tn ? tn.line : (DESTR.test(sft.label) ? '#B3261E' : '#14563A')) : '#D9DDD8', shFtFg: sft && sft.ok ? '#FFFFFF' : '#4A544F',
