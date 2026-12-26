@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.388';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.389';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1747,20 +1747,31 @@ function prevDist(day) {
   (S.plans || []).forEach(function (p) { if (!p.off && !p.done && p.dist) Object.keys(p.dist).forEach(function (k) { add(p.date, k, p.dist[k]); }); });
   var ds = Object.keys(m).sort(); if (!ds.length) return null; var d = ds[ds.length - 1]; return { date: d, v: m[d] };
 }
-/* علامة ✓ أمام المخيم في نافذة التوزيع: خربشة على الجهاز وحده (localStorage) لا تدخل الحالة ولا المزامنة ولا أي تقرير، وتُمسح بتغيّر اليوم (المالك 2026-12-03) */
-function dchkGet() { try { var o = JSON.parse(localStorage.getItem('kitchen_dchk') || '{}'); return o.d === today() ? o.k || {} : {}; } catch (e) { return {}; } }
-function dchkToggle(k) { var m = dchkGet(); if (m[k]) delete m[k]; else m[k] = 1; try { localStorage.setItem('kitchen_dchk', JSON.stringify({ d: today(), k: m })); } catch (e) {} setState({}); }
+/* حالة المخيم اليوم (المالك 2026-12-26): مقرَّر ← أخذ القدور (✓ خضراء) ← رجّعها (✓ رمادية، انتهى)؛ تُحفظ وتتزامن في S.settings.cmp[التاريخ][المخيم] = 1|2، وما أُخذ ولم يرجع يبقى «برّا» في الأيام التالية */
+function cmpSt(id, day) { return ((S.settings.cmp || {})[day || today()] || {})[id] || 0; }
+function cmpStep(id, pots) {
+  var c = S.settings.cmp = S.settings.cmp || {}, d = today(), o = c[d] = c[d] || {}, n = ((o[id] || 0) + 1) % 3;
+  if (n) o[id] = n; else delete o[id];
+  if (n === 1) { c[d].__p = c[d].__p || {}; c[d].__p[id] = pots || 0; }
+  Object.keys(c).forEach(function (k) { if (k < iso(new Date(Date.now() - 14 * 864e5)) && !Object.keys(c[k]).some(function (x) { return x !== '__p' && c[k][x] === 1; })) delete c[k]; });
+  save(); setState({});
+}
+/* القدور برّا: أُخذت في أي يوم ولم تُرجَع بعد (المقدار المحفوظ وقت الأخذ) */
+function cmpOut() {
+  var r = [], c = S.settings.cmp || {};
+  Object.keys(c).sort().forEach(function (d) { Object.keys(c[d]).forEach(function (id) { if (id !== '__p' && c[d][id] === 1) r.push({ date: d, id: id, pots: ((c[d].__p || {})[id]) || 0 }); }); });
+  return r;
+}
 /* اسم المخيم قابل للضغط: قائمة (اتصال، رسالة، الموقع، البيانات) بدل أزرار تزحم الصف */
 function distBenQa(g) {
   var a = []; if (smsNum(g.phone)) { a.push(['اتصال' + (g.rep ? ': ' + g.rep : ''), 'i-phone', function () { benCall(g); }]); a.push(['إرسال رسالة', 'i-chat', function () { smsConfirm('camp', [g.id], smsCfg().tpl); }]); }
   if (g.loc || g.addr) a.push(['فتح الموقع على الخريطة', 'i-home', function () { benOpenMap(g); }]); a.push(['سجل التوزيع', 'i-ledger', function () { openSh({ t: 'benHist', id: g.id }, { hp: 'all' }); }]); a.push(['تعديل البيانات', 'i-pencil', function () { openSh({ t: 'benEdit', id: g.id }, benForm(g)); }]);
   qa(g.name, benSub(g), a);
 }
-/* المُعلَّم ✓ (محليًا) من الموزَّع: «تمّ X · يبقى Y» بسطر خفيف تحت العنوان؛ لا شيء إن لم يُعلَّم أحد */
 function distTickSub(sh, total, keyOf) {
-  var ck = dchkGet(), ids = dlGet(), n = 0, any = false;
-  ids.forEach(function (id) { if (ck[(sh.id || sh.t) + ':' + id]) { any = true; n += num(keyOf(id)); } });
-  return any ? ' · تمّ ' + fmt(r2(n)) + ' · يبقى ' + fmt(r2(total - n)) : '';
+  var ids = dlGet(), tk = 0, rt = 0, any = false;
+  ids.forEach(function (id) { var st = cmpSt(id); if (st) { any = true; var v = num(keyOf(id)); if (st === 2) rt += v; else tk += v; } });
+  return any ? ' · أُخذ ' + fmt(r2(tk + rt)) + ' · رجع ' + fmt(r2(rt)) + ' · برّا ' + fmt(r2(tk)) : '';
 }
 function distEditFields(sh, mk, clr, day, keyOf) {
   var ids = dlGet(), fl = [], pv = day ? prevDist(day) : null;
@@ -1774,7 +1785,7 @@ function distEditFields(sh, mk, clr, day, keyOf) {
   }
   ids.forEach(function (id) {
     var g = E.by(S.bens, id);
-    mk(g).forEach(function (f, i) { f.did = id; f.mb = '-6px'; if (i === 0) { var ck = (sh.id || sh.t) + ':' + id, on = !!dchkGet()[ck]; f.hasChk = true; f.chkGo = function () { dchkToggle(ck); }; f.chkBd = on ? '#14563A' : '#B5BDB8'; f.chkBg = on ? '#14563A' : '#fff'; f.chkOp = on ? 1 : 0; f.lbd = 'flex'; f.lbMin = '44px'; f.lbFs = '15px'; f.cw = '96px'; f.lbCur = 'pointer'; f.lbDec = 'underline'; f.lbGo = function () { distBenQa(g); }; } if (ids.length > 1) f.hasDrag = true; if (i === 0) { f.hasRm = true; f.rm = function () { clr(id); fset('dl', ids.filter(function (x) { return x !== id; }).join(',')); }; } fl.push(f); });
+    mk(g).forEach(function (f, i) { f.did = id; f.mb = '-6px'; if (i === 0) { var cs = cmpSt(id), on = cs > 0, cc = cs === 2 ? '#8A948F' : '#14563A'; f.hasChk = true; f.chkGo = function () { cmpStep(id, num(keyOf(id))); }; f.chkBd = on ? cc : '#B5BDB8'; f.chkBg = on ? cc : '#fff'; f.chkOp = on ? 1 : 0; f.lbd = 'flex'; f.lbMin = '44px'; f.lbFs = '15px'; f.cw = '96px'; f.lbCur = 'pointer'; f.lbDec = 'underline'; f.lbGo = function () { distBenQa(g); }; } if (ids.length > 1) f.hasDrag = true; if (i === 0) { f.hasRm = true; f.rm = function () { clr(id); fset('dl', ids.filter(function (x) { return x !== id; }).join(',')); }; } fl.push(f); });
   });
   var chips = bens().filter(function (g) { return ids.indexOf(g.id) < 0; }).map(function (g) { return X({ label: g.name, on: false, go: function () { fset('dl', ids.concat(g.id).join(',')); } }); });
   chips.push(X({ label: '+ مخيم جديد', addBtn: true, on: false, go: function () { openSh({ t: 'addBen', back: { sh: sh, form: Object.assign({}, A.form) } }, { name: '' }); } }));
@@ -6945,6 +6956,7 @@ function pgToday() {
   if (wNeg.length === 1) { var w1 = wNeg[0]; att.push({ rank: 3, row: X({ icon: 'i-wallet', icTone: 'warn', title: w1.name + ' ' + balTxt(wBal(w1)), sub: 'دفعات أكثر من المستحق', chev: true, go: function () { open('worker', { wid: w1.id }); }, lp: function () { wQa(w1); } }) }); }
   else if (wNeg.length > 1) att.push({ rank: 3, row: X({ icon: 'i-wallet', icTone: 'warn', title: 'العمال: ' + pl(wNeg.length, 'عامل واحد', 'عاملان', 'عمال') + ' دُفع لهم أكثر من المستحق', sub: wNeg.slice(0, 3).map(function (w) { return w.name; }).join('، ') + (wNeg.length > 3 ? ' و' + (wNeg.length - 3) + ' آخرين' : ''), chev: true, go: function () { setState({ tab: 'workers' }); } }) });
   extAttn(att); syncAttn(att);
+  var cOut = cmpOut(); if (cOut.length) { var cTot = r2(cOut.reduce(function (z, x) { return z + x.pots; }, 0)); att.push({ rank: 1.5, row: X({ icon: 'i-box', icTone: 'warn', title: 'قدور برّا: ' + fmt(cTot), sub: cOut.slice(0, 3).map(function (x) { return benName(x.id); }).join('، ') + (cOut.length > 3 ? ' و' + (cOut.length - 3) + ' أخرى' : ''), chev: true, go: function () { qa('قدور برّا', fmt(cTot) + ' قدر لم تُرجَع', cOut.map(function (x) { return ['رجّع ' + benName(x.id) + ' · ' + fmt(x.pots) + (x.date === today() ? '' : ' · أُخذت ' + dlabel(x.date)), 'i-check', function () { var c = S.settings.cmp; c[x.date][x.id] = 2; save(); setState({}); }]; })); } }) }); }
   if (!S.settings.openingDone) att.push({ rank: 0.5, row: X({ icon: 'i-box', icTone: 'warn', title: 'الأرصدة الافتتاحية', sub: 'راجع الأرقام ثم اعتمدها', tag: 'لم تُعتمد', tagTone: 'warn', chev: true, go: function () { open('opening'); } }) });
   if (hasData() && backupDays() >= 3) att.push({ rank: 0.6, row: X({ icon: 'i-doc', icTone: 'warn', title: 'نسخة احتياطية', sub: S.settings.lastBackup ? 'آخر نسخة قبل ' + pl(backupDays(), 'يوم', 'يومين', 'أيام') : 'لم تُصدَّر نسخة بعد: احفظها خارج الهاتف', tag: 'احفظ نسخة', tagTone: 'warn', chev: true, go: function () { exportBackup(); } }) });
   if (di.reopened) att.push({ rank: 0.2, row: X({ icon: 'i-lock', icTone: 'warn', title: 'اليوم مُعاد فتحه للتصحيح', sub: 'أغلقه ليصل المراقب التقرير المعدَّل', tag: 'مفتوح', tagTone: 'warn', chev: true, go: function () { openSh({ t: 'close' }); } }) });
@@ -7839,7 +7851,14 @@ function shDesc() {
     }
     case 'item': {
       it = item(sh.id); l = A.led; q0 = E.balance(S, l, it.id); st = stStatus(q0, it.id);
-      var td0 = today(), mvAll = mvGroup(S.moves.filter(function (m) { return m.led === l && m.item === it.id; }).sort(function (a, b) { return a.date === b.date ? b.ts - a.ts : (a.date < b.date ? 1 : -1); })), mv = mvAll.slice(0, Math.max(8, mvAll.filter(function (m) { return m.date === td0; }).length));
+      var td0 = today(), mvAll0 = mvGroup(S.moves.filter(function (m) { return m.led === l && m.item === it.id; }).sort(function (a, b) { return a.date === b.date ? b.ts - a.ts : (a.date < b.date ? 1 : -1); }));
+      /* سجل الصنف (المالك 2026-12-26: «بدي أعرف وقتيش وصل توريد ووقتيش انصرف»): فترة ومرشّح دخل/خرج ورصيد بعد كل حركة، ويفتح بالتدريج لا 50 يومًا دفعة واحدة */
+      var run0 = q0, mvB = mvAll0.map(function (m) { var o = Object.assign({}, m, { bal: run0 }); run0 = r3(run0 - m.q); return o; });
+      var ip = fv('ip') || '', idr = fv('idr') || '', ifrom = ip === 'r' ? (fv('ifrom') || '') : (ip === '7' ? iso(new Date(Date.now() - 6 * 864e5)) : benHistFrom(ip)), ito = ip === 'r' ? (fv('ito') || '') : '';
+      var mvP = mvB.filter(function (m) { return (!ifrom || m.date >= ifrom) && (!ito || m.date <= ito); });
+      var mvF = mvP.filter(function (m) { return !idr || (idr === 'in' ? m.q > 0 : m.q < 0); });
+      var ipc = Math.max(8, num('ipn') || 8), mvAll = mvF, mv = mvF.slice(0, Math.max(ipc, mvF.filter(function (m) { return m.date === td0; }).length));
+      var psum = null; if (ip && mvP.length) { var pin = 0, pout = 0; mvP.forEach(function (m) { if (m.q > 0) pin = r3(pin + m.q); else pout = r3(pout - m.q); }); psum = { close: mvP[0].bal, open: r3(mvP[mvP.length - 1].bal - mvP[mvP.length - 1].q), pin: pin, pout: pout }; }
       var ipk = packsOf(it), ptx = packTxt(it, q0), uu = usageOf(it.id);
       var info = [
         X({ title: 'الرصيد في ' + led(l).name, end: fmt(q0) + ' ' + it.unit, endSub: ptx, endTone: st.rank < 3 ? 'warn' : 'ok' })
@@ -7853,7 +7872,8 @@ function shDesc() {
       ];
       if ((it.alias || []).length) cfg.push(X({ title: 'أسماء أخرى', tag: it.alias.join('، '), tagTone: 'mute' }));
       R = { title: it.name, sub: 'آخر سعر ' + money(it.price || 0) + ' للـ' + it.unit + (st.rank < 3 ? ' · ' + st.t : ''),
-        rows: info.concat(mv.map(function (m) { var mgo = moveGo(m, it); return phRow({ title: (isRet(m) ? 'إرجاع' : KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' && !(isRet(m) && m.note === 'إرجاع') ? ' · ' + m.note : ''), sub: (m.date === td0 ? 'اليوم' : dlabel(m.date)), subFine: packTxt(it, Math.abs(m.q)), rbg: m.date === td0 ? '#ECEFF7' : undefined, tag: (m.q > 0 ? 'دخل ' : 'خرج ') + fmt(Math.abs(m.q)) + ' ' + it.unit, tagTone: m.q > 0 ? 'ok' : 'bad', go: mgo, chev: !!mgo }, m, it.name + ' · ' + dlabel(m.date)); }), cfg), empty: '',
+        rows: info.concat(psum ? [X({ title: 'آخر الفترة', sub: 'أول ' + fmt(psum.open) + ' + دخل ' + fmt(psum.pin) + ' − خرج ' + fmt(psum.pout), end: fmt(psum.close) + ' ' + it.unit, total: true })] : [], mv.map(function (m) { var mgo = moveGo(m, it); return phRow({ title: (isRet(m) ? 'إرجاع' : KIND[m.kind] || m.kind) + (m.note && m.kind !== 'opening' && !(isRet(m) && m.note === 'إرجاع') ? ' · ' + m.note : ''), sub: (m.date === td0 ? 'اليوم' : dlabel(m.date)) + ' · الرصيد ' + fmt(m.bal) + (m.bal < 0 ? ' · سالب' : ''), subFine: packTxt(it, Math.abs(m.q)), rbg: m.date === td0 ? '#ECEFF7' : undefined, tag: (m.q > 0 ? 'دخل ' : 'خرج ') + fmt(Math.abs(m.q)) + ' ' + it.unit, tagTone: m.q > 0 ? 'ok' : 'bad', go: mgo, chev: !!mgo }, m, it.name + ' · ' + dlabel(m.date)); }), mvAll.length > mv.length ? [moreRow(Math.min(15, mvAll.length - mv.length) + ' أقدم', function () { fset('ipn', String(mv.length + 15)); })] : (mv.length > 8 && !mvP.length ? [] : []), cfg), empty: '',
+        fields: [fDD('ip', 'الفترة', [['', 'الأحدث'], ['7', 'آخر 7 أيام'], ['30', 'آخر 30 يومًا'], ['m', 'هذا الشهر'], ['r', 'من تاريخ إلى تاريخ']]), fChips('idr', 'الحركة', [['', 'الكل'], ['in', 'دخل'], ['out', 'خرج']])].concat(ip === 'r' ? [fDate('ifrom', 'من', '', today()), fDate('ito', 'إلى', '', today())] : []).map(function (f) { f.ord = '-1'; return f; }), actsOrd: '-2',
         acts: [X({ title: 'جرد', icon: 'i-check', go: function () { openSh({ t: 'adjust', item: it.id }, { led: l, how: 'amt', why: '', unitMode: 'base', qty: '', note: '', day: '0', dtxt: '' }); } }), X({ title: 'صرف', icon: 'i-box', go: function () { openSh({ t: 'issue', item: it.id }, { led: l, qty: '', why: '' }); } }), X({ title: 'إرجاع', icon: 'i-plus', go: function () { openSh({ t: 'return', item: it.id, led: l }, { led: l, qty: '', why: '' }); } })],
         ft: { label: 'استلام ' + it.name, ok: true, go: function () { openSh({ t: 'recv', item: it.id }, { led: l, unitMode: 'base', qty: '', price: '' }); } },
         ft2: { label: 'تعديل البيانات', go: function () { openItemEdit(it); } } };
