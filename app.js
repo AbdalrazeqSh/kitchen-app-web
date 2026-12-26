@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.390';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.391';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2669,8 +2669,15 @@ function revOk(m) { return !m.x && !m.adj && !m.void; }
 function revFilter(list) { var a = list.filter(revOk); return A.fRevF === 'new' ? a.filter(function (m) { return !m.rv; }) : a; }
 function revIds(list) { return list.map(function (m) { return m.id; }); }
 function revSeg(list) { var a = list.filter(revOk), nw = a.filter(function (m) { return !m.rv; }).length; return B('seg', { items: [X({ label: 'كل الحركات', on: A.fRevF !== 'new', go: function () { setState({ fRevF: 'all', fN: 0 }); } }), X({ label: 'لم تُراجع (' + nw + ')', on: A.fRevF === 'new', go: function () { setState({ fRevF: 'new', fN: 0 }); } })] }); }
+/* رصيد مال المطبخ عند شخص (عامل، حميدا) صفر ولا حركة له منذ 14 يومًا يختفي من الشريط والقائمة ويعود وحده بأول مال أو حركة؛ البنك وبايننس والمحدَّد لا يُخفون (المالك 2026-12-26: «بدي أخفي الصفر، لأنه مع الوقت تزحم») */
+function fQuiet(f, sel) {
+  if (!f.w || f.id === sel) return false;
+  if (f.curs.some(function (c) { return fBal(f.id, c) !== 0; })) return false;
+  var lim = iso(new Date(Date.now() - 14 * 864e5));
+  return !fmOn(f.id).some(function (m) { return !m.void && m.date >= lim; });
+}
 function pgFunds() {
-  var bl = [], L = funds(), ff = A.fFeed && fund(A.fFeed) ? A.fFeed : '', n = A.fN || 8;
+  var bl = [], L0 = funds(), ff = A.fFeed && fund(A.fFeed) ? A.fFeed : '', n = A.fN || 8, L = L0.filter(function (f) { return !fQuiet(f, ff); }), LQ = L0.filter(function (f) { return fQuiet(f, ff); });
   if (ff) bl.push(fundBig(fund(ff), 'رصيد ' + fName(fund(ff))));
   else bl.push(B('kpi', { items: [
     X({ label: 'الدولار', value: usdK(fTot('usd')), sub: 'في كل الأرصدة' }),
@@ -2691,7 +2698,7 @@ function pgFunds() {
   var rvIds = rv ? revIds(all) : null, items = all.slice(0, n).map(function (m) { return moveRowX(m, !ff, true, rvIds); });
   if (rv) bl.push(revSeg(movesDesc(fmOn(ff))));
   if (all.length > n) items.push(moreRow(Math.min(25, all.length - n), function () { setState({ fN: n + 25 }); }));
-  if (L.length > 1) bl.push(B('seg', { items: [X({ label: 'الكل', on: !ff, go: function () { setState({ fFeed: '', fN: 8 }); } })].concat(L.map(function (f) { return X({ label: f.name, on: ff === f.id, go: function () { setState({ fFeed: f.id, fN: 8 }); } }); })) }));
+  if (L0.length > 1) bl.push(B('seg', { items: [X({ label: 'الكل', on: !ff, go: function () { setState({ fFeed: '', fN: 8 }); } })].concat(L.map(function (f) { return X({ label: f.name, on: ff === f.id, go: function () { setState({ fFeed: f.id, fN: 8 }); } }); }).concat(LQ.length ? [X({ label: '+' + LQ.length, go: function () { qa('بلا رصيد', 'ما عندهم مال للمطبخ', LQ.map(function (f) { return [f.name, 'i-users', function () { setState({ fFeed: f.id, fN: 8 }); }]; })); } })] : [])) }));
   bl.push(B('rows', { title: 'آخر الحركات', all: true, items: items, empty: 'لا حركات بعد' }));
   bl.push(B('rows', { title: 'الأرصدة', act: 'رصيد', actGo: function () { openSh({ t: 'fAdd' }, {}); }, items: L.map(function (f) {
     return X(Object.assign({ icon: f.w ? 'i-users' : 'i-wallet', icTone: 'info', title: f.name, sub: fKind(f), chev: true, go: function () { open('fund', { fid: f.id }); } }, fBalEq(f), !fBal(f.id, fMain(f)) && !(f.curs.length > 1 && fBal(f.id, f.curs[1])) ? { endTone: 'mute' } : {}));
