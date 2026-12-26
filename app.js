@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.393';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.394';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -3945,6 +3945,17 @@ function ocrNameMatch(name) {
 }
 function nameKg(n) { var m = /علبة\s*([\d.]+)\s*كجم/.exec(String(n || '')); return m ? parseFloat(m[1]) : 0; }
 /* نص التعرّف ← أسطر {code, packs, w}: السطر الذي فيه «pack» وكود (حرف + 4 أرقام) ووزن بخانتين عشريتين */
+/* يفصل «وزن الوحدة + الوزن الكلي» الملتصقين: أول تقسيم تكون فيه الكمية × الأول = الثاني */
+function ocrSplitWT(q, str) {
+  var ok = function (x) { return /^\d+(\.\d+)?$/.test(x); };
+  for (var i = 1; i < str.length; i++) {
+    var a = str.slice(0, i).replace(/,/g, ''), b = str.slice(i).replace(/,/g, '');
+    if (!ok(a) || !ok(b)) continue;
+    var av = parseFloat(a), bv = parseFloat(b);
+    if (av > 0 && bv > 0 && Math.abs(q * av - bv) <= Math.max(0.06, bv * 0.005)) return { u: av, t: bv };
+  }
+  return null;
+}
 function ocrRows(text, byName) {
   var rows = [], total = null, rq = (/RQ\d{4,}/.exec(text) || [''])[0], wck = /WCK/i.test(text), known = ocrKnownCodes();
   String(text || '').split('\n').forEach(function (ln) {
@@ -3953,6 +3964,12 @@ function ocrRows(text, byName) {
     if (byName && !/pack/i.test(ln)) {
       var cl = ln.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[٠-٩]/g, ' ');
       if (/مجموع/.test(cl)) { var tns = (cl.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g) || []).map(function (x) { return parseFloat(x.replace(/,/g, '')); }); if (tns.length) total = Math.max.apply(null, tns); /* الوزن الكلي أكبر من عدد العبوات (2,403 عبوة مقابل 6,012.2 كغ) */ return; }
+      /* الجدول بعد «عبوة»: الكمية ثم وزن الوحدة ملتصقًا بالوزن الكلي بلا فراغ («47 3.6169.2» = 47 عبوة × 3.6 = 169.2، «310 1310»، «33 10330»): يُفصل حيث الكمية × الأول = الثاني (المالك 2026-12-26: «طلبية جاية جديدة ولا يكمل») */
+      var ib = cl.search(/عبو[ةه]/);
+      if (ib >= 0) {
+        var tl2 = /^\s*(\d[\d,]*(?:\.\d+)?)\s+(\d[\d.,]*)\s*$/.exec(cl.slice(ib + 4)), sp2 = tl2 ? ocrSplitWT(parseFloat(tl2[1].replace(/,/g, '')), tl2[2]) : null, nm2 = ocrNameOf(cl.slice(0, ib).replace(/\([^)\n]*\)/g, ' ').replace(/[()]/g, ' '));
+        if (sp2 && nm2) { rows.push({ code: '', codeOk: false, name: nm2, packs: parseFloat(tl2[1].replace(/,/g, '')), w: sp2.t }); return; }
+      }
       var ar = /^\s*(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)(?=\s)/.exec(cl);
       if (ar && /عبو[ةه]/.test(cl)) {
         var n3 = [ar[1], ar[2], ar[3]].map(function (x) { return parseFloat(x.replace(/,/g, '')); }), q3 = n3[2], u3 = n3[1], t3 = n3[0];
@@ -3971,6 +3988,9 @@ function ocrRows(text, byName) {
         if (!hit && tv[0] > 0 && tv[1] > 0 && tv[2] > 0 && Math.abs(tv[1] * tv[2] - tv[0]) / tv[0] < 0.2) hit = { q: tv[2], w: r2(tv[1] * tv[2]) }; /* رقم الوزن الكلي مقروء خطأ (312 بدل 342): يُصحَّح بالضرب */
         if (hit) { rows.push({ code: '', codeOk: false, name: nm0, packs: hit.q, w: hit.w }); return; }
       }
+      /* «عبوة» مشوّهة وآخر رقمين ملتصقان («… 33 10330»): نفس الفصل بآخر رقمين في السطر */
+      var lt0 = /(\d[\d,]*(?:\.\d+)?)\s+(\d[\d.,]*)\s*$/.exec(cl), sp0 = lt0 && nm0 ? ocrSplitWT(parseFloat(lt0[1].replace(/,/g, '')), lt0[2]) : null;
+      if (sp0) { rows.push({ code: '', codeOk: false, name: nm0, packs: parseFloat(lt0[1].replace(/,/g, '')), w: sp0.t }); return; }
     }
     if (byName) {
       var pi = ln.search(/pack/i), tl = pi >= 0 ? ln.slice(pi + 4).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\([^)\n]*\)?/g, ' ') : '', tm2 = pi >= 0 ? /(\d+)\s+(\d{1,3}\.\d{2})\s*[\d,]*(?:\.\d{1,2})?\s*$/.exec(tl) : null;
