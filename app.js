@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.391';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.392';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2268,8 +2268,8 @@ function itstCanvas(it, D, o) {
   x.textAlign = 'left'; x.font = '500 22px ' + F; x.fillText('كشف صنف', PAD, 66);
   var y = 150 + 20;
   if (o.cs) {
-    var bx = o.sb ? [['خرج للطبخة', D.pout]] : [['آخر الفترة', D.close], ['خرج', D.pout], ['دخل', D.pin], ['أول الفترة', D.open]], bw = (W - 2 * PAD - (bx.length - 1) * 12) / bx.length;
-    bx.forEach(function (b, i) { var X0 = W - PAD - bw - i * (bw + 12); x.fillStyle = '#E4EFE8'; x.fillRect(X0, y, bw, 120); x.fillStyle = '#14563A'; x.textAlign = 'center'; x.font = '700 40px ' + F; x.fillText(fmt(b[1]), X0 + bw / 2, y + 60); x.font = '500 22px ' + F; x.fillText(b[0], X0 + bw / 2, y + 98); });
+    var bx = o.sb ? [['خرج للطبخة', D.pout, 'o']] : [['أول الفترة', D.open, 'n'], ['دخل', D.pin, 'i'], ['خرج', D.pout, 'o'], ['آخر الفترة', D.close, 'n']], bw = (W - 2 * PAD - (bx.length - 1) * 12) / bx.length;
+    bx.forEach(function (b, i) { var X0 = W - PAD - bw - i * (bw + 12); var tk = b[2] === 'i' ? ['#E4EFE8', '#14563A'] : b[2] === 'o' ? ['#FBE4E1', '#B3261E'] : ['#F1F3F0', b[1] < 0 ? '#B3261E' : '#1B2421']; x.fillStyle = tk[0]; x.fillRect(X0, y, bw, 120); x.fillStyle = tk[1]; x.textAlign = 'center'; x.font = '700 40px ' + F; x.fillText(fmt(b[1]), X0 + bw / 2, y + 60); x.font = '500 22px ' + F; x.fillText(b[0], X0 + bw / 2, y + 98); });
     y += 150;
   }
   var cx = function (i) { return PAD + NW * (nc.length - 1 - i) + NW / 2; };
