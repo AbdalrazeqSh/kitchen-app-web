@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.397';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.398';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -2863,7 +2863,8 @@ function mpSheet(sh) {
   if (sh.t === 'mparts') {
     ls = mpList(); sm = mpSum(ls); lk = fv('plk') !== '0'; var pa = num('pamt');
     R = { title: 'تفصيل المبلغ', sub: '', fields: ls.length ? [fSeg('plk', '', [['1', 'مربوط'], ['0', 'مستقل']])] : [],
-      rows: [X({ title: 'إضافة بند', icon: 'i-plus', on: true, go: function () { openSh({ t: 'mpart' }, { ptx: '', pam: '' }); } })].concat(ls.map(function (x, i) { return X({ title: x.t, end: fmt(x.a), chev: true, go: function () { openSh({ t: 'mpart', ix: i }, { ptx: x.t, pam: String(x.a) }); } }); }))
+      acts: [X({ title: 'إضافة بند', icon: 'i-plus', go: function () { openSh({ t: 'mpart' }, { ptx: '', pam: '' }); } })],
+      rows: [].concat(ls.map(function (x, i) { return X({ title: x.t, end: fmt(x.a), chev: true, go: function () { openSh({ t: 'mpart', ix: i }, { ptx: x.t, pam: String(x.a) }); } }); }))
         .concat(ls.length ? [X({ title: 'مجموع البنود', end: fmt(sm), total: true })] : []).concat(!lk && ls.length && pa > 0 ? [X({ title: 'غير مفصَّل', end: fmt(r2(pa - sm)), tag: pa < sm ? 'أكثر من المبلغ' : '', tagTone: 'warn' })] : []),
       ft: { label: lk && ls.length ? 'تم · المبلغ ' + fmt(sm) : 'تم', ok: true, go: function () { mpBack(ls, lk); } } };
     return R;
@@ -4204,7 +4205,8 @@ function saleSheet(sh) {
       ls = saleLines(); g = saleGross(ls); net = saleFormNet(ls); var now = fv('smode') === 'now';
       R = { title: 'بيع مواد', sub: '',
         fields: ordF('-1', [fText('sbuyer', 'اسم المشتري (اختياري)', 'مثال: تاجر الجملة'), fSeg('slink', 'المخزن', [['free', 'حرة'], ['ext', 'من الخارجي']])].concat(dayFields())).concat(ordF('1', [fText('sagree', 'المبلغ المتفق عليه (اختياري)', ls.length ? String(g) : '0', 'decimal', g > 0 && net < g ? 'خصم ' + money(r2(g - net)) : ''), fSeg('smode', 'القبض', [['now', 'قُبض الآن'], ['later', 'لم يُقبض بعد']])].concat(now ? [fDD('sfund', 'إلى أي رصيد؟', saleFunds().map(function (f) { return [f.id, f.name]; }))] : []))),
-        rows: [X({ title: 'إضافة صنف', icon: 'i-plus', on: true, go: function () { openSh({ t: 'saleLine', item: null }, { sq: '', sp: '', st: '', su: '' }); } })].concat(ls.map(function (x, i) { var it2 = item(x.item) || { name: x.item, unit: '' }; return X({ title: it2.name, sub: fmt(saleLD(x, it2).q) + ' ' + saleLD(x, it2).u + ' × ' + fmt(saleLD(x, it2).p) + (r2(x.q * x.p - x.t) > 0 ? ' · خصم ' + money(r2(x.q * x.p - x.t)) : ''), end: money(x.t), chev: true, go: function () { openSh({ t: 'saleLine', item: x.item, ix: i }, { sq: String(saleLD(x, it2).q), sp: String(saleLD(x, it2).p), st: String(x.t), su: x.pn > 0 ? String(Math.max(0, packsOf(it2).findIndex(function (z) { return z.name === x.pk && z.n === x.pn; }))) : '' }); } }); }))
+        acts: [X({ title: 'إضافة صنف', icon: 'i-plus', go: function () { openSh({ t: 'saleLine', item: null }, { sq: '', sp: '', st: '', su: '' }); } })],
+        rows: [].concat(ls.map(function (x, i) { var it2 = item(x.item) || { name: x.item, unit: '' }; return X({ title: it2.name, sub: fmt(saleLD(x, it2).q) + ' ' + saleLD(x, it2).u + ' × ' + fmt(saleLD(x, it2).p) + (r2(x.q * x.p - x.t) > 0 ? ' · خصم ' + money(r2(x.q * x.p - x.t)) : ''), end: money(x.t), chev: true, go: function () { openSh({ t: 'saleLine', item: x.item, ix: i }, { sq: String(saleLD(x, it2).q), sp: String(saleLD(x, it2).p), st: String(x.t), su: x.pn > 0 ? String(Math.max(0, packsOf(it2).findIndex(function (z) { return z.name === x.pk && z.n === x.pn; }))) : '' }); } }); }))
           .concat(ls.length ? [X({ title: 'الإجمالي', end: money(g), total: true })] : []),
         ft: { label: 'تسجيل البيع' + (ls.length ? ' · ' + money(net) : ''), ok: ls.length > 0 && dayOk() && (!now || !!fund(fv('sfund'))), go: doSale } };
       break;
