@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.395';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.396';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -8590,7 +8590,7 @@ function saveBatch() {
   var d = A.draft, r = rec(d.rec);
   if (d.planEdit) {
     var pi = (S.plans || []).findIndex(function (x) { return x.id === d.planEdit; });
-    if (pi >= 0) { var np = planFromDraft(d, d.planEdit); np.kind = S.plans[pi].kind; S.plans[pi] = np; }
+    if (pi >= 0) { var np = Object.assign({}, S.plans[pi], planFromDraft(d, d.planEdit)); np.kind = S.plans[pi].kind; S.plans[pi] = np; /* ما لا يمسّه المعالج (التوزيع المخطَّط dist/distTot وغيره) يبقى (ظ247) */ }
     audit('تعديل خطة «' + (d.dish || r.name) + '» ليوم ' + dlabel(d.date)); setState({ page: 'main', tab: 'kitchen', kk: d.kind, draft: null, sh: null }); mutated('حُفظ تعديل خطة «' + (d.dish || r.name) + '»'); return;
   }
   if (d.editId) {
