@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.394';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.395';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -855,7 +855,7 @@ function mkLine(it, planned, actual, order, meta, extraMap) {
   if (!meta.extra && meta.cat === 'b' && planned > 0 && Math.abs(actual - planned) > 0.0001) dev = 'يختلف عن الوصفة';
   if (!meta.extra && meta.cat === 's' && planned > 0 && Math.abs(actual - planned) / planned > 0.1001) dev = 'أعلى من الوصفة بأكثر من 10%';
   return { id: it.id, name: it.name, unit: it.unit, planned: planned, actual: actual, price: it.price || 0, src: src, cat: meta.cat || 'b', note: meta.note || '', fixed: !!meta.fixed, extra: !!meta.extra, swap: !!meta.swap, mkt: mk, fill: fill, short: short, dev: dev,
-    after: r2(E.balance(S, last, it.id) + ((extraMap && extraMap[last]) || 0) - (src[last] || 0)), lastName: led(last).name, cover: order[0] === 'kitchen' || order[0] === 'ext' ? (src.ext || 0) + (src.mkt || 0) : 0 };
+    after: r2(E.balance(S, last, it.id) + ((extraMap && extraMap[last]) || 0) - (src[last] || 0)), lastName: led(last).name, bal0: r2(E.balance(S, last, it.id)), ex0: r2((extraMap && extraMap[last]) || 0), cover: order[0] === 'kitchen' || order[0] === 'ext' ? (src.ext || 0) + (src.mkt || 0) : 0 };
 }
 /* الأساسيات أولًا والبهارات أخيرًا في كل قائمة مكوّنات (ترتيب ثابت يحفظ ترتيب الوصفة داخل كل مجموعة) */
 function isSpiceIt(id) { var it = id ? item(id) : null; return it && it.grp === 'spice' ? 1 : 0; }
@@ -905,6 +905,14 @@ function nudge(id, dir) {
   setDraft({ over: over });
 }
 /* مصدر السطر في المعالج: يظهر إن كان من أكثر من مخزن أو من مخزن غير الأول كله (فلا يبدو «يبقى 0» وكأنه من المطبخ وهو من الخارجي) (ظ211) */
+/* نص النقص: نقص هذه الطبخة وحدها (لا يتجاوز كميتها) ثم مصدر العجز القائم قبلها: رصيد سالب أو محجوز لخطط أخرى (ظ246) */
+function shortTxt(l) {
+  var own = Math.min(l.actual, -l.after), pre = r2(-l.after - own), why = [];
+  if (l.bal0 < 0) why.push('الرصيد ' + fmt(l.bal0));
+  var held = r2(-(l.ex0 + Math.min(l.bal0, 0)));
+  if (pre > 0.0001 && held > 0.0001 && l.ex0 < 0) why.push('محجوز ' + fmt(held) + ' لخطط أخرى');
+  return 'ينقص ' + qtyU(own, l.unit) + (pre > 0.0001 && why.length ? ' · ' + why.join(' · ') : '');
+}
 function srcLine(l, d) { var ks = Object.keys(l.src || {}); if (ks.length > 1) return srcTxt(l); if (ks.length === 1 && ks[0] !== E.planOrder(S, d.kind, d.inst)[0]) return 'من ' + (LSHORT[ks[0]] || ks[0]); return ''; }
 function srcTxt(l) { return Object.keys(l.src).map(function (k) { return (LSHORT[k] || k) + ' ' + fmt(l.src[k]); }).join(' + '); }
 /* «المتفق عليه» لطبخة جهة: ما يُحاسَب به الزبون؛ التكلفة داخلية (المالك 2026-12-07)؛ mode 'cost' = كشف تكلفة */
@@ -7520,7 +7528,7 @@ function pgBatch() {
         badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', srcLine(l, d) || (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
         sub2: l.after < 0 || (l.short > 0 && l.cover > 0) ? '' : 'يبقى ' + qtyU(l.after, l.unit) + (l.after > 0 && packFull(item(l.id), l.after) ? ' = ' + packFull(item(l.id), l.after) : ''),
         hintTxt: !l.extra && l.planned != null && Math.abs(l.actual - l.planned) > 0.0001 ? 'حسب الوصفة ' + qtyU(l.planned, l.unit) : '', hintGo: !l.extra && l.planned != null ? function () { var o2 = Object.assign({}, A.draft.over); delete o2[l.id]; setDraft({ over: o2 }); } : null,
-        warn: l.after < 0 ? 'ينقص ' + qtyU(-l.after, l.unit) + ' عن رصيد ' + l.lastName : l.short > 0 && l.cover > 0 ? 'ينقص ' + qtyU(l.short, l.unit) + ' عن رصيد المطبخ' : '',
+        warn: l.after < 0 ? shortTxt(l) : l.short > 0 && l.cover > 0 ? 'ينقص ' + qtyU(l.short, l.unit) + ' عن رصيد المطبخ' : '',
         minus: function () { nudge(l.id, -1); }, plus: function () { nudge(l.id, 1); } });
     };
     var grp = function (cat) { return lines.filter(function (l) { return l.cat === cat && !l.extra; }); };
