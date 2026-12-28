@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.399';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.400';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -8502,7 +8502,7 @@ function doRecv(it, l) {
 function doRcvFix(it, m, d) { E.addMove(S, { date: today(), led: m.led, item: it.id, q: d, kind: 'receive', ref: 'fix', note: 'تصحيح استلام' }); shut(); mutated('صُحّح الاستلام: ' + (d > 0 ? '+' : '') + fmt(d) + ' ' + it.unit); }
 /* جرد المخزن: تالف/هدر/تبرع/فرق جرد. تُسجَّل حركة «تصحيح» بسببها، ولا تُحسب استهلاكًا في التقارير */
 function adjCalc(it, l) {
-  var how = fv('how') || 'amt', f = unitF(it, fv('unitMode')), bal = E.balance(S, l, it.id), w = E.by(whys(), fv('why')), q = r3(num('qty') * f), dq = 0, wn = '';
+  var how = fv('how') || 'amt', f = unitF(it, fv('unitMode')), bal = (fv('how') === 'cnt' ? E.balanceAt(S, l, it.id, rcvDate()) : E.balance(S, l, it.id)), w = E.by(whys(), fv('why')), q = r3(num('qty') * f), dq = 0, wn = '';
   if (how === 'cnt') { if (fv('qty') !== '') { dq = r3(q - bal); wn = dq !== 0 ? 'فرق جرد' : ''; } }
   else if (w && q > 0) { var sg = w.dir === 0 ? (fv('sign') === 'up' ? 1 : fv('sign') === 'down' ? -1 : 0) : w.dir; dq = sg * q; wn = dq ? w.name + (w.dir === 0 ? (sg > 0 ? ' (+)' : ' (−)') : '') : ''; }
   return { how: how, bal: bal, dq: dq, wn: wn, after: r3(bal + dq) };
