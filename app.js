@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.400';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.401';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -1826,6 +1826,9 @@ function distAgg(batches, withDay) { // التوزيع حسب النقطة: ال
     Object.keys(d).forEach(function (k) { if (d[k] > 0) { add('g:' + k, benName(k), d[k], dish); given = r2(given + d[k]); } });
   });
   if (withDay !== false && batches.some(function (b) { return b.kind === 'private'; })) dayDist().forEach(function (x) { add('g:' + x.ben, benName(x.ben), x.pots, x.dish ? (rec(x.dish) || {}).name : ''); given = r2(given + x.pots); });
+  /* ترتيب النقاط = ترتيب المخيمات في لوحة التوزيع (S.bens بسحب المالك)، والخارجية بعدها بترتيب ظهورها (ظ252) */
+  var bo = bens().map(function (g) { return 'g:' + g.id; }), ox = function (k) { var x = bo.indexOf(k); return x < 0 ? 1e5 : x; };
+  order = order.map(function (k, n) { return { k: k, n: n }; }).sort(function (a, b) { return (ox(a.k) - ox(b.k)) || (a.n - b.n); }).map(function (o) { return o.k; });
   var dn = {}; order.forEach(function (k) { Object.keys(map[k].dishes).forEach(function (n) { dn[n] = 1; }); }); var multi = Object.keys(dn).length > 1; /* اسم الطبخة يُذكر فقط حين يتعدد الأصناف في اليوم */
   return { rows: order.map(function (k) { var m = map[k]; return { name: m.name, pots: m.pots, dishes: !multi ? '' : Object.keys(m.dishes).map(function (n) { return n + ' ' + fmt(m.dishes[n]); }).join(' · ') }; }), und: Math.max(0, r2(priv - given)), priv: priv, given: given };
 }
