@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.405';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.406';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4682,12 +4682,13 @@ function repDoc(k, forceExp) {
   }
   P.secs.forEach(function (x) { if (x.k === 'mats' && SH('split')) dualSec(x, false); /* تفصيل «من المطبخ/خارجي» يغني عنه قسم الخارجي */ }); /* خيار: أحيانًا لا يُراد التقسيم وإن طال الجدول */
   if (SEC[k]) { var od = secOrder(k); P.secs.sort(function (a, b) { return od.indexOf(a.k) - od.indexOf(b.k); }); }
-  if ((P.tiles || []).length < 2) { if (P.hasTiles && P.tiles && P.tiles.length === 1) P.notes.push({ t: P.tiles[0].value + ' ' + P.tiles[0].label }); P.hasTiles = false; } /* عدّاد واحد: سطر صغير ملاصق أسفل الجدول لا بطاقة بارزة ولا ازدحام الترويسة (ظ254) */
+  if ((P.tiles || []).length < 2) { if (P.hasTiles && P.tiles && P.tiles.length === 1) P.cnt = P.tiles[0].value + ' ' + P.tiles[0].label; P.hasTiles = false; } /* عدّاد واحد: سطر صغير أسفل الترويسة لا بطاقة بارزة (ظ254) */
+  P.hasCnt = !!P.cnt;
   P.hasLead = !!P.lead || !!P.leadX; P.hasLeadMain = !!P.lead; P.hasLeadX = !!P.leadX; P.leadXfg = '#7A4A12';
   return P;
 }
 function repText(k) { // يُبنى من المستند نفسه: ما يظهر في التقرير هو ما يُرسل، وما كان «لي فقط» لا يُصدَّر
-  var d = repDoc(k, true), L = [rptName(k) + (d.sub ? ' — ' + d.sub : '') + ' — ' + d.date, ''];
+  var d = repDoc(k, true), L = [rptName(k) + (d.sub ? ' — ' + d.sub : '') + ' — ' + d.date + (d.cnt ? ' — ' + d.cnt : ''), ''];
   if (d.lead) L.push(d.lead); if (d.leadX) L.push(d.leadX); if (d.lead || d.leadX) L.push('');
   d.secs.forEach(function (s) {
     L.push(s.title + ':');
