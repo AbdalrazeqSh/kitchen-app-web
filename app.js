@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.406';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.407';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4547,18 +4547,19 @@ function dayCalc(kind) {
 }
 function pc(t, o) {
   o = o || {};
-  return { t: t == null ? '' : String(t), u: o.u || '', sub: o.sub || '', hasSub: !!o.sub, sfg: '#5B6660', ufg: o.fg === RCOL.ext && o.c ? '#3550C8' : '#8A948E', st: (o.c ? 'text-align:center;white-space:nowrap;' : 'text-align:start;') + (o.b ? 'font-weight:700;' : '') + (o.fg ? 'color:' + o.fg + ';' : '') + (o.fg === RCOL.ext ? (o.c ? 'background:#CFDAFF;color:' + RCOL.ext + ';border-radius:7px;margin:0 3px;' : '') : '') };
+  var qn = !!(o.c && o.u && o.fg !== RCOL.ext), tt = t == null ? '' : String(t); /* أرقام الكميات ترتصّ على حافة واحدة، وبلا فاصل آلاف (المالك 2026-12-29) */
+  return { t: tt, u: o.u || '', sub: o.sub || '', hasSub: !!o.sub, sfg: '#8A948E', ufg: o.fg === RCOL.ext && o.c ? '#3550C8' : '#8A948E', st: (qn ? 'text-align:right;white-space:nowrap;' : o.c ? 'text-align:center;white-space:nowrap;' : 'text-align:start;') + (o.b ? 'font-weight:700;' : '') + (o.fg ? 'color:' + o.fg + ';' : '') + (o.fg === RCOL.ext ? (o.c ? 'background:#CFDAFF;color:' + RCOL.ext + ';border-radius:7px;margin:0 3px;' : '') : '') };
 }
 /* صف الإجمالي يتميز بخلفية أغمق وخط أخضر غليظ وخط علوي، وصف التنبيه (tone:'ext') بلون كهرماني: يسري على كل جداول التقارير */
 function prow(cells, total, tone) {
   var fg = total ? '#14563A' : tone === 'ext' ? '#8A5A00' : '';
   cells.forEach(function (c) { if (fg) c.st += 'color:' + fg + ';' + (total ? 'font-weight:700;' : ''); });
-  return { cells: cells, bg: total ? '#D5E8DC' : tone === 'ext' ? '#FFF3D6' : '', bt: total ? '2px solid #14563A' : '1px solid #EDEFEA' };
+  return { cells: cells, bg: total ? '#D5E8DC' : tone === 'ext' ? '#FFF3D6' : '', bt: total ? '2px solid #14563A' : 'none' };
 }
 function secK(k, sec) { sec.k = k; return sec; }
 function psec(title, cols, head, rows, empty) {
-  var out = rows.map(function (r, i) { return { cells: r.cells, grp: r.grp, bg: r.bg || (i % 2 ? '#F8FAF7' : '#FFFFFF'), bt: r.bt || '1px solid #EDEFEA' }; });
-  return { isTab: true, isGrid: false, isDual: false, title: title, cols: cols, head: head.map(function (h, i) { return { t: h, st: i === 0 ? 'text-align:start' : 'text-align:center' }; }), rows: out, hasEmpty: !out.length, empty: empty || '' };
+  var out = rows.map(function (r, i) { return { cells: r.cells, grp: r.grp, bg: r.bg || (i % 2 ? '#F3F6F2' : '#FFFFFF'), bt: r.bt || 'none' }; });
+  return { isTab: true, isGrid: false, isDual: false, title: title, cols: cols, head: head.map(function (h, i) { var rt = out.some(function (r) { return r.cells[i] && /text-align:right/.test(r.cells[i].st); }); return { t: h, st: i === 0 ? 'text-align:start' : rt ? 'text-align:right' : 'text-align:center' }; }), hasTitle: true, noTitle: false, rows: out, hasEmpty: !out.length, empty: empty || '' };
 }
 /* جدول طويل (12 صفًا فأكثر) يُرسم نصفين متجاورين فيقصر التقرير إلى النصف تقريبًا؛ rows تبقى كاملة للنص المنسوخ (المالك 2026-11-19: صورة المراقب طويلة) */
 function dualSec(sec, dropSub) {
@@ -4643,7 +4644,7 @@ function repDoc(k, forceExp) {
     P.lead = asOf ? 'الأرصدة في نهاية ذلك اليوم.' : warnR.length ? 'يحتاج انتباهًا: ' + warnR.slice(0, 4).map(function (r) { return r.it.name; }).join('، ') + (warnR.length > 4 ? ' و' + (warnR.length - 4) + ' أخرى' : '') + '.' : 'كل الأصناف كافية.';
     P.hasTiles = SH('tiles'); P.tiles = [{ label: plw(rs.length, 'صنف', 'أصناف'), value: String(rs.length) }].concat(SHs ? [{ label: 'تحتاج انتباه', value: String(warnR.length) }, { label: 'كافية', value: String(rs.length - warnR.length) }] : []);
     if (!SH('status')) P.lead = '';
-    var rowsOf = function (arr) { return arr.filter(function (r) { return SH('zero') || r.q !== 0; }).map(function (r) {
+    var rowsOf = function (arr) { return arr.filter(function (r) { return SH('zero') || r.q !== 0; }).sort(function (x, y) { return ((x.it.grp === 'spice') - (y.it.grp === 'spice')) || x.it.name.localeCompare(y.it.name, 'ar'); }).map(function (r) { /* أبجدي ضمن الأساسيات ثم أبجدي ضمن البهارات (المالك 2026-12-29)؛ الأحرج في الجملة العلوية وعمود الحالة */
       var cs = [C(r.it.name), C(qv(r.q, r.it.unit), { c: 1, b: 1, u: qu(r.q, r.it.unit), sub: SH('pack') ? packTxt(r.it, r.q) : '' })];
       if (SHs) cs.push(C(r.st.rank < 3 ? r.st.t : 'كافٍ', { c: 1, b: r.st.rank < 3, fg: r.st.rank <= 1 ? CL.bad : r.st.rank === 2 ? CL.warn : CL.ok }));
       return R(cs);
@@ -4684,6 +4685,7 @@ function repDoc(k, forceExp) {
   if (SEC[k]) { var od = secOrder(k); P.secs.sort(function (a, b) { return od.indexOf(a.k) - od.indexOf(b.k); }); }
   if ((P.tiles || []).length < 2) { if (P.hasTiles && P.tiles && P.tiles.length === 1) P.cnt = P.tiles[0].value + ' ' + P.tiles[0].label; P.hasTiles = false; } /* عدّاد واحد: سطر صغير أسفل الترويسة لا بطاقة بارزة (ظ254) */
   P.hasCnt = !!P.cnt;
+  P.secs.forEach(function (x) { x.hasTitle = P.secs.length > 1; x.noTitle = P.secs.length === 1; }); /* قسم وحيد: عنوانه يكرر عنوان التقرير (ظ39) */
   P.hasLead = !!P.lead || !!P.leadX; P.hasLeadMain = !!P.lead; P.hasLeadX = !!P.leadX; P.leadXfg = '#7A4A12';
   return P;
 }
