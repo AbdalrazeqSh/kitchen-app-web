@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.407';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.408';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7349,8 +7349,9 @@ function pgStock() {
   var mkRow = function (r) {
     var al = alertable(L, r.it, r.q);
     var byCat = A.sort.stock.f === 'cat', cat = itemCat(r.it);
-    return X({ rbg: byCat ? ICAT_BG[cat] : undefined, title: r.it.name, sub: joinSub(byCat ? cat : '', A.sort.stock.f === 'used' ? (r.last ? 'آخر استخدام ' + agoTxt(r.last) : '') : '', !al && L.ext ? '' : r.q > 0 ? (r.st.plan ? planTxt(r.st.plan) : usageOf(r.it.id) ? 'يكفي ' + daysTxt(r.st.days) : '') : r.q < 0 ? 'ناقص ' + fmt(-r.q) + ' ' + r.it.unit : ''), tag: r.st.rank < 3 && al ? r.st.t : '', tagTone: r.st.tone,
-      end: fmt(r.q) + ' ' + r.it.unit, endSub2: packTxt(r.it, r.q), chev: true, go: function () { openSh({ t: 'item', id: r.it.id }); },
+    var sbT = joinSub(byCat ? cat : '', A.sort.stock.f === 'used' ? (r.last ? 'آخر استخدام ' + agoTxt(r.last) : '') : '', !al && L.ext ? '' : r.q > 0 ? (r.st.plan ? planTxt(r.st.plan) : usageOf(r.it.id) && (r.st.rank < 3 || r.st.days <= 7) ? 'يكفي ' + daysTxt(r.st.days) : '') : r.q < 0 ? 'ناقص ' + fmt(-r.q) + ' ' + r.it.unit : ''), pkT = packTxt(r.it, r.q), tgT = r.st.rank < 3 && al ? r.st.t : '';
+    return X({ one: !sbT && !pkT && !tgT, rbg: byCat ? ICAT_BG[cat] : undefined, title: r.it.name, sub: sbT, tag: tgT, tagTone: r.st.tone,
+      end: fmt(r.q) + ' ' + r.it.unit, endSub2: pkT, chev: true, go: function () { openSh({ t: 'item', id: r.it.id }); },
       lp: function () { stockQa(r.it, l0, r.q); } });
   };
   /* إخفاء الأصناف الصفرية (اختياري من نافذة الترتيب): ما رصيده صفر ولا تحتاجه خطة ولا استُعمل حديثًا يُطوى في صف واحد؛ السالب والمحتاج يبقيان (المالك 2026-11-23) */
