@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.401';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.402';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -4607,9 +4607,13 @@ function repDoc(k, forceExp) {
     if (potsExt > 0 && EXT) br.push(sk ? R([C('طبخ خارجي: ' + extPotsTxt(xb), {}), C('')], false, 'ext') : R([C('طبخ خارجي: ' + extPotsTxt(xb), {}), C(''), C('')], false, 'ext'));
     if (SH('batches')) P.secs.push(secK('batches', sk ? psec(TT('الطبخات', 'batches'), '1fr 54px', ['الطبخة', 'القدور'], br, 'لا طبخ اليوم') : psec(TT('الطبخات', 'batches'), '1fr 84px 54px', ['الطبخة', 'النوع', 'القدور'], br, 'لا طبخ اليوم')));
     /* التوزيع: مخيمان بجانب بعض لتقصير الورقة؛ وسطر الطبخة يُحذف إن كانت الطبخة واحدة لكل الجهات */
-    var one = pd.length <= 1, dcells = da.rows.map(function (r, i) { return { name: r.name, val: fmt(r.pots), sub: one ? '' : r.dishes, hasSub: !one && !!r.dishes, fg: '#1B2421', st: i % 2 ? '' : 'border-inline-end:1px solid #EDEFEA;' }; });
-    if (da.und > 0) dcells.push({ name: 'غير موزّع', val: fmt(da.und), sub: '', hasSub: false, fg: CL.warn, st: dcells.length % 2 ? '' : 'border-inline-end:1px solid #EDEFEA;' });
-    if (SH('dist') && da.rows.length) P.secs.push(secK('dist', { isGrid: true, gcols: '1fr 1fr', isTab: false, isDual: false, title: TT('التوزيع', 'dist'), cells: dcells, hasTotal: dcells.length > 0, totLabel: 'الإجمالي', totVal: fmt(r2(dc.pots - ontoB.reduce(function (a, b) { return a + (b.pots || 0); }, 0))), hasEmpty: !dcells.length, empty: 'لا توزيع بعد' }));
+    var one = pd.length <= 1, dcells = da.rows.map(function (r) { return { name: r.name, val: fmt(r.pots), sub: one ? '' : r.dishes, hasSub: !one && !!r.dishes, fg: '#1B2421' }; });
+    if (da.und > 0) dcells.push({ name: 'غير موزّع', val: fmt(da.und), sub: '', hasSub: false, fg: CL.warn });
+    /* الشبكة عمودان: تُملأ بالعمود الأول كاملًا (يمينًا) ثم الثاني، فتُقرأ نزولًا بترتيب لوحة التوزيع لا بالعرض (ظ252) */
+    var lc = dcells.slice(), half = Math.ceil(lc.length / 2), cc = [];
+    for (var ri = 0; ri < half; ri++) { cc.push(lc[ri]); if (lc[half + ri]) cc.push(lc[half + ri]); }
+    dcells = cc.map(function (c, i) { return Object.assign({}, c, { st: i % 2 ? '' : 'border-inline-end:1px solid #EDEFEA;' }); });
+    if (SH('dist') && da.rows.length) P.secs.push(secK('dist', { isGrid: true, gcols: '1fr 1fr', isTab: false, isDual: false, title: TT('التوزيع', 'dist'), cells: dcells, lcells: lc, hasTotal: dcells.length > 0, totLabel: 'الإجمالي', totVal: fmt(r2(dc.pots - ontoB.reduce(function (a, b) { return a + (b.pots || 0); }, 0))), hasEmpty: !dcells.length, empty: 'لا توزيع بعد' }));
     var isSp = function (id) { return (item(id) || {}).grp === 'spice'; }, ordM = dc.order.filter(function (id) { return !isSp(id); }).concat(dc.order.filter(isSp)); /* الأساسية ثم البهارات في جدول واحد بلا فاصل */
     var mr = ordM.map(function (id) {
       var it = item(id), a = dc.agg[id], tot = r3(a.cook + a.other), parts = [];
@@ -4687,7 +4691,7 @@ function repText(k) { // يُبنى من المستند نفسه: ما يظهر 
   d.secs.forEach(function (s) {
     L.push(s.title + ':');
     if (s.hasEmpty) L.push('• ' + s.empty);
-    if (s.isGrid) { s.cells.forEach(function (g) { L.push('• ' + g.name + ': ' + g.val + (g.hasSub ? ' (' + g.sub + ')' : '')); }); if (s.hasTotal) L.push('• ' + s.totLabel + ': ' + s.totVal); }
+    if (s.isGrid) { (s.lcells || s.cells).forEach(function (g) { L.push('• ' + g.name + ': ' + g.val + (g.hasSub ? ' (' + g.sub + ')' : '')); }); if (s.hasTotal) L.push('• ' + s.totLabel + ': ' + s.totVal); }
     else s.rows.forEach(function (r) { var c = r.cells, rest = c.slice(1).map(function (x) { return (x.t + ' ' + x.u).trim(); }).filter(Boolean).join(' — '); L.push('• ' + c[0].t + (rest ? ': ' + rest : '') + (c[0].hasSub ? ' (' + c[0].sub + ')' : '')); });
     L.push('');
   });
