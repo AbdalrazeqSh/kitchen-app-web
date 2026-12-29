@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.411';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.412';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -854,7 +854,7 @@ function mkLine(it, planned, actual, order, meta, extraMap) {
   var used = order.filter(function (k) { return src[k] != null; }), last = used.length ? used[used.length - 1] : order[0], dev = '';
   if (!meta.extra && meta.cat === 'b' && planned > 0 && Math.abs(actual - planned) > 0.0001) dev = 'يختلف عن الوصفة';
   if (!meta.extra && meta.cat === 's' && planned > 0 && Math.abs(actual - planned) / planned > 0.1001) dev = 'أعلى من الوصفة بأكثر من 10%';
-  return { id: it.id, name: it.name, unit: it.unit, planned: planned, actual: actual, price: it.price || 0, src: src, cat: meta.cat || 'b', note: meta.note || '', fixed: !!meta.fixed, extra: !!meta.extra, swap: !!meta.swap, mkt: mk, fill: fill, short: short, dev: dev,
+  return { id: it.id, name: it.name, unit: it.unit, planned: planned, actual: actual, price: it.price || 0, src: src, cat: meta.cat || 'b', note: meta.note || '', fixed: !!meta.fixed, extra: !!meta.extra, pp: !!meta.pp, swap: !!meta.swap, mkt: mk, fill: fill, short: short, dev: dev,
     after: r2(E.balance(S, last, it.id) + ((extraMap && extraMap[last]) || 0) - (src[last] || 0)), lastName: led(last).name, bal0: r2(E.balance(S, last, it.id)), ex0: r2((extraMap && extraMap[last]) || 0), cover: order[0] === 'kitchen' || order[0] === 'ext' ? (src.ext || 0) + (src.mkt || 0) : 0 };
 }
 /* الأساسيات أولًا والبهارات أخيرًا في كل قائمة مكوّنات (ترتيب ثابت يحفظ ترتيب الوصفة داخل كل مجموعة) */
@@ -896,7 +896,7 @@ function dLines0() {
     var planned = r3(l.fixed ? per : per * d.pots);
     out.push(mkLine(item(id), planned, d.over[id] != null ? d.over[id] : planned, order, { sink: d.kind === 'external', cat: l.cat, note: note, fixed: l.fixed, swap: l.swap, mkt: !!mk[id], fill: !!fl[id] }, exm(id)));
   });
-  d.extra.forEach(function (e) { out.push(mkLine(item(e.item), e.qty, d.over[e.item] != null ? d.over[e.item] : e.qty, order, { sink: d.kind === 'external', extra: true, mkt: !!mk[e.item], fill: !!fl[e.item] }, exm(e.item))); });
+  d.extra.forEach(function (e) { out.push(mkLine(item(e.item), e.qty, d.over[e.item] != null ? d.over[e.item] : e.qty, order, { sink: d.kind === 'external', extra: true, pp: !!e.pp, mkt: !!mk[e.item], fill: !!fl[e.item] }, exm(e.item))); });
   return spiceLast(out, function (x) { return x.id; });
 }
 function nudge(id, dir) {
@@ -1092,10 +1092,19 @@ function planFromDraft(d, id) {
 }
 /* تغيير عدد القدور مع إبقاء تعديلاتك متناسبة: ما عدّلته للقدر يُضرب بالعدد الجديد (الثابت والإضافي لا يتغيران) */
 function potsPatch(d, n) {
-  var r = rec(d.rec), keep = {}, over = {}; (r ? r.lines : []).forEach(function (l) { if (l.fixed) { keep[l.item] = 1; if (l.alt) keep[l.alt.item] = 1; } }); (d.extra || []).forEach(function (e) { keep[e.item] = 1; });
+  var r = rec(d.rec), keep = {}, over = {}; (r ? r.lines : []).forEach(function (l) { if (l.fixed) { keep[l.item] = 1; if (l.alt) keep[l.alt.item] = 1; } }); (d.extra || []).forEach(function (e) { if (!e.pp) keep[e.item] = 1; });
   Object.keys(d.over || {}).forEach(function (id) { over[id] = keep[id] || !(d.pots > 0) ? d.over[id] : r3(d.over[id] * n / d.pots); });
-  return { pots: n, over: over };
+  /* الإضافي «لكل قدر» (pp) يتبع العدد: كميته = ما كتبه لقدر واحد × العدد */
+  var extra = (d.extra || []).map(function (e) { return e.pp ? Object.assign({}, e, { qty: r3(e.pp * n) }) : e; });
+  return { pots: n, over: over, extra: extra };
 }
+/* ما لا يتبع عدد القدور في هذه المسودة (أسطر ثابتة وإضافات بكمية للطبخة كلها): لجملة «لم تتغير» عند تغيير العدد */
+function potsKept(d) {
+  var r = rec(d.rec), out = [], seen = {}; (r ? r.lines : []).forEach(function (l) { if (l.fixed && !(d.del || {})[l.item] && !seen[l.item]) { seen[l.item] = 1; out.push(item(l.item).name); } });
+  (d.extra || []).forEach(function (e) { if (!e.pp && !seen[e.item]) { seen[e.item] = 1; out.push(item(e.item).name); } });
+  return out;
+}
+function potsNote(d) { var k = potsKept(d); if (!k.length) return; say('لم تتغير: ' + k.slice(0, 3).join('، ') + (k.length > 3 ? ' و' + (k.length - 3) + ' أخرى' : '')); }
 function editPlan(p) {
   var d = draftFromPlan(p, newDraft(p.kind || 'private', !!p.init)); d.date = p.date; d.step = 2; d.planEdit = p.id; delete d.planId;
   shut(); open('batch', { draft: d });
@@ -7548,12 +7557,12 @@ function pgBatch() {
   if (d.step === 2) {
     if (d.kind === 'external') bl.push(instPickBlock(d));
     bl.push(B('stepper', { label: 'عدد القدور', text: r.name, value: d.pots, edit: function () { openSh({ t: 'potsSet' }, { n: String(A.draft.pots), pn: A.draft.potNote || '' }); },
-      minus: function () { setDraft(potsPatch(A.draft, Math.max(1, A.draft.pots - 1))); },
-      plus: function () { setDraft(potsPatch(A.draft, A.draft.pots + 1)); } }));
+      minus: function () { if (A.draft.pots <= 1) return; setDraft(potsPatch(A.draft, A.draft.pots - 1)); potsNote(A.draft); },
+      plus: function () { setDraft(potsPatch(A.draft, A.draft.pots + 1)); potsNote(A.draft); } }));
     bl.push(B('rows', { items: [X({ icon: 'i-pencil', title: 'تفصيل القدور', sub: d.potNote || '', chev: true, go: function () { openSh({ t: 'potsSet' }, { n: String(A.draft.pots), pn: A.draft.potNote || '' }); } })] }));
     var mkRow = function (l) {
-      return X({ step: true, edit: function () { openSh({ t: 'bline', id: l.id }, { qty: String(l.actual), by: 'all' }); }, np: l.fixed ? 'ثابت' : l.extra && !r.ghost ? 'إضافي' : '', title: l.name + (l.swap ? ' · قابل للاستبدال' : ''), val: fmt(l.actual), unit: l.unit,
-        badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed && !l.extra ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', srcLine(l, d) || (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
+      return X({ step: true, edit: function () { openSh({ t: 'bline', id: l.id }, { qty: String(l.actual), by: 'all' }); }, np: l.fixed ? 'ثابت' : l.extra && !l.pp && !r.ghost ? 'إضافي' : '', title: l.name + (l.swap ? ' · قابل للاستبدال' : ''), val: fmt(l.actual), unit: l.unit,
+        badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed && (!l.extra || l.pp) ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', srcLine(l, d) || (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
         sub2: l.after < 0 || (l.short > 0 && l.cover > 0) ? '' : 'يبقى ' + qtyU(l.after, l.unit) + (l.after > 0 && packFull(item(l.id), l.after) ? ' = ' + packFull(item(l.id), l.after) : ''),
         hintTxt: !l.extra && l.planned != null && Math.abs(l.actual - l.planned) > 0.0001 ? 'حسب الوصفة ' + qtyU(l.planned, l.unit) : '', hintGo: !l.extra && l.planned != null ? function () { var o2 = Object.assign({}, A.draft.over); delete o2[l.id]; setDraft({ over: o2 }); } : null,
         warn: l.after < 0 ? shortTxt(l) : l.short > 0 && l.cover > 0 ? 'ينقص ' + qtyU(l.short, l.unit) + ' عن رصيد المطبخ' : '',
@@ -8221,7 +8230,7 @@ function shDesc() {
       var pn = parseInt(fv('n'), 10);
       R = { title: 'عدد القدور', sub: 'اكتب العدد مباشرة', fields: [fText('n', 'عدد القدور', '0', 'numeric'), fText('pn', 'تفصيل القدور (اختياري)', '5 رز + 2 لحمة')],
         note: { text: 'الكميات التي عدّلتها تتناسب مع العدد الجديد (الثابت والإضافي لا يتغيران).', tone: 'info' },
-        ft: { label: 'تطبيق', ok: pn >= 1 && pn <= 500, go: function () { A.draft = Object.assign({}, A.draft, potsPatch(A.draft, pn), { potNote: (fv('pn') || '').trim() }); shut(); } } };
+        ft: { label: 'تطبيق', ok: pn >= 1 && pn <= 500, go: function () { A.draft = Object.assign({}, A.draft, potsPatch(A.draft, pn), { potNote: (fv('pn') || '').trim() }); shut(); potsNote(A.draft); } } };
       break;
     }
     case 'bline': {
@@ -8278,8 +8287,8 @@ function shDesc() {
       var xex = d.extra.filter(function (e) { return e.item === it.id; })[0], xrm = dRemain(it.id), xp = d.pots || 1, xPot = (fv('by') || 'pot') === 'pot' && xp > 1, xTot = r3(num('qty') * (xPot ? xp : 1));
       R = { title: it.name, sub: xPot ? 'الكمية لقدر واحد، وتُضرب في ' + pl(xp, 'قدر', 'قدرين', 'قدور') : 'كمية هذا الصنف لهذه الطبخة كلها',
         fields: (xp > 1 ? [fBy(xp)] : []).concat([fText('qty', (xPot ? 'الكمية لكل قدر' : 'الكمية للطبخة كلها') + ' (' + it.unit + ')', '0', 'decimal')]),
-        note: { text: xTot > 0 && xTot > xrm ? 'المتبقي ' + qtyU(Math.max(xrm, 0), it.unit) + '، وينقص ' + qtyU(r3(xTot - Math.max(xrm, 0)), it.unit) + ' وسيظهر بالسالب.' : xPot && num('qty') > 0 ? 'الإجمالي للطبخة: ' + qtyU(xTot, it.unit) + ' (' + fmt(num('qty')) + ' × ' + xp + ').' : 'يُضاف لهذه الطبخة وحدها، ولا تتغير الوصفة.', tone: xTot > 0 && xTot > xrm ? 'warn' : xPot && num('qty') > 0 ? 'ok' : 'info' },
-        ft: { label: 'إضافة للطبخة', ok: num('qty') > 0, go: function () { var cur = A.draft; A.draft = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== it.id; }).concat([{ item: it.id, qty: r3((xex ? xex.qty : 0) + xTot) }]) }); bDone(); } } };
+        note: { text: xTot > 0 && xTot > xrm ? 'المتبقي ' + qtyU(Math.max(xrm, 0), it.unit) + '، وينقص ' + qtyU(r3(xTot - Math.max(xrm, 0)), it.unit) + ' وسيظهر بالسالب.' : xPot && num('qty') > 0 ? 'الإجمالي للطبخة: ' + qtyU(xTot, it.unit) + ' (' + fmt(num('qty')) + ' × ' + xp + ') · يتبع عدد القدور.' : 'يُضاف لهذه الطبخة وحدها، ولا تتغير الوصفة.', tone: xTot > 0 && xTot > xrm ? 'warn' : xPot && num('qty') > 0 ? 'ok' : 'info' },
+        ft: { label: 'إضافة للطبخة', ok: num('qty') > 0, go: function () { var cur = A.draft; A.draft = Object.assign({}, cur, { extra: cur.extra.filter(function (e) { return e.item !== it.id; }).concat([Object.assign({ item: it.id, qty: r3((xex ? xex.qty : 0) + xTot) }, xPot && (!xex || xex.pp) ? { pp: r3(((xex && xex.pp) || 0) + num('qty')) } : {})]) }); bDone(); } } };
       break;
     }
     case 'recLine': {
