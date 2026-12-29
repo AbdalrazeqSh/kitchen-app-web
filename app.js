@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 /* ===== 00-core.js ===== */
-var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.410';
+var E = window.Engine, UI = window.UI, X = UI.X, B = UI.B, T = UI.T, noop = UI.noop, VERSION = '1.0.411';
 var Cap = window.Capacitor || {}, P = Cap.Plugins || {};
 var S = null, PROP = null;
 var $ = function (i) { return document.getElementById(i); };
@@ -7552,8 +7552,8 @@ function pgBatch() {
       plus: function () { setDraft(potsPatch(A.draft, A.draft.pots + 1)); } }));
     bl.push(B('rows', { items: [X({ icon: 'i-pencil', title: 'تفصيل القدور', sub: d.potNote || '', chev: true, go: function () { openSh({ t: 'potsSet' }, { n: String(A.draft.pots), pn: A.draft.potNote || '' }); } })] }));
     var mkRow = function (l) {
-      return X({ step: true, edit: function () { openSh({ t: 'bline', id: l.id }, { qty: String(l.actual), by: 'all' }); }, title: l.name + (l.fixed ? ' (ثابت)' : '') + (l.extra && !r.ghost ? ' (إضافي)' : '') + (l.swap ? ' · قابل للاستبدال' : ''), val: fmt(l.actual), unit: l.unit,
-        badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', srcLine(l, d) || (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
+      return X({ step: true, edit: function () { openSh({ t: 'bline', id: l.id }, { qty: String(l.actual), by: 'all' }); }, np: l.fixed ? 'ثابت' : l.extra && !r.ghost ? 'إضافي' : '', title: l.name + (l.swap ? ' · قابل للاستبدال' : ''), val: fmt(l.actual), unit: l.unit,
+        badge: l.dev ? 'يختلف عن الوصفة' : '', sub: [d.pots > 1 && l.actual > 0 && !l.fixed && !l.extra ? 'للقدر ' + perTxt(l.actual, d.pots, l.unit) : '', packFull(item(l.id), l.actual) ? 'الإجمالي ' + packFull(item(l.id), l.actual) : '', srcLine(l, d) || (l.extra ? 'مضاف لهذا اليوم' : l.note ? l.note : '')].filter(Boolean).join(' · '),
         sub2: l.after < 0 || (l.short > 0 && l.cover > 0) ? '' : 'يبقى ' + qtyU(l.after, l.unit) + (l.after > 0 && packFull(item(l.id), l.after) ? ' = ' + packFull(item(l.id), l.after) : ''),
         hintTxt: !l.extra && l.planned != null && Math.abs(l.actual - l.planned) > 0.0001 ? 'حسب الوصفة ' + qtyU(l.planned, l.unit) : '', hintGo: !l.extra && l.planned != null ? function () { var o2 = Object.assign({}, A.draft.over); delete o2[l.id]; setDraft({ over: o2 }); } : null,
         warn: l.after < 0 ? shortTxt(l) : l.short > 0 && l.cover > 0 ? 'ينقص ' + qtyU(l.short, l.unit) + ' عن رصيد المطبخ' : '',
